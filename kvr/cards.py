@@ -43,11 +43,11 @@ def card(ad, q, rate, lang, number=None):
     pts = [places.name(p, lang) for p in ad["points"][:3]]
     spot = ", ".join(dict.fromkeys([places.name(d, lang) for d in ad["districts"][:2]] + pts))
     fit = where(ad, q)
-    if fit and fit[0] == 1:
+    if fit and fit[0] == 2:
         spot += f" ({t('same_district', lang)})"
     elif fit and fit[1]:
         spot += f" ({t('km', lang, f'{fit[1]:.1f}')})"
-    lines.append("📍 " + html.escape(spot))
+    lines.append("📍 " + html.escape(spot, quote=False))
     size = [t("rooms_n", lang, ad["rooms"])] if ad["rooms"] else []
     if ad["need"]:
         size.append(t("places_n", lang, ad["need"]))
@@ -84,7 +84,7 @@ def card(ad, q, rate, lang, number=None):
     if contact:
         lines.append("📞 " + ", ".join(contact[:3]))
     body = ad["text"][:700] + ("…" if len(ad["text"]) > 700 else "")
-    lines.append(f"<blockquote expandable>{html.escape(body)}</blockquote>")
+    lines.append(f"<blockquote expandable>{html.escape(body, quote=False)}</blockquote>")
     return "\n".join(lines)
 
 
@@ -107,7 +107,7 @@ def budget_text(b, lang, daily=False):
 
 def summary(q, lang):
     rows = [("f_kind", t(q["kind"], lang)), ("f_who", t(q["who"], lang)), ("f_people", str(q["people"]) + ("+" if q["people"] >= 6 else "")),
-            ("f_place", html.escape(place_text(q.get("where"), lang))), ("f_budget", budget_text(q.get("budget"), lang, q["kind"] == "daily"))]
+            ("f_place", html.escape(place_text(q.get("where"), lang), quote=False)), ("f_budget", budget_text(q.get("budget"), lang, q["kind"] == "daily"))]
     if q["kind"] in ("whole", "either", "daily"):
         rows.append(("f_rooms", ", ".join(f"{r}+" if r == 4 else str(r) for r in sorted(q.get("rooms") or [])) or t("any_rooms", lang)))
     if q.get("extras"):

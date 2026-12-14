@@ -38,7 +38,7 @@ def who_ok(ad, want):
 
 
 def where(ad, q):
-    """None = does not fit, else (rank, km): 0 = exactly there or near, 1 = only the same district is known."""
+    """None = does not fit, else (rank, km): 0 = that very place, 1 = near it, 2 = only the same district is known."""
     w = q.get("where") or {}
     mode = w.get("mode", "any")
     if mode == "any":
@@ -52,9 +52,9 @@ def where(ad, q):
     spots = [places.POINTS[p] for p in ad["points"] if p not in places.UNIS] or [places.POINTS[p] for p in ad["points"]]
     if spots:
         d = min(places.km(a, b) for a in targets for b in spots)
-        return (0, d) if d <= limit else None
+        return (0 if d <= 0.6 else 1, d) if d <= limit else None
     near = {(places.METRO.get(k) or places.LANDMARKS[k])[4] for k in near_keys(targets)}
-    return (1, None) if near & set(ad["districts"]) else None
+    return (2, None) if near & set(ad["districts"]) else None
 
 
 def near_keys(targets):
