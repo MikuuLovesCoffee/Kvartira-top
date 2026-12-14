@@ -55,6 +55,10 @@ class DB:
         self._cache(self.c.execute("SELECT * FROM ads WHERE id=?", (cur.lastrowid,)).fetchone())
         return cur.lastrowid
 
+    def update_ad(self, ad_id, ad):
+        self.c.execute("UPDATE ads SET kind=?, data=? WHERE id=?", (ad["kind"], json.dumps(ad, ensure_ascii=False), ad_id))
+        self._cache(self.c.execute("SELECT * FROM ads WHERE id=?", (ad_id,)).fetchone())
+
     def gone(self, ad_id):
         self.c.execute("UPDATE ads SET gone=1 WHERE id=?", (ad_id,))
         self.ads.pop(ad_id, None)

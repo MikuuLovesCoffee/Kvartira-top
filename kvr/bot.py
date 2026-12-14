@@ -13,7 +13,7 @@ from aiogram.types import (BotCommand, CallbackQuery, InlineKeyboardButton as B,
                            Message, ReplyKeyboardMarkup, ReplyKeyboardRemove)
 
 from . import cards, places
-from .collect import EVERY, Collector
+from .collect import EVERY, Collector, reread
 from .db import DB
 from .match import fits, relaxed, search
 from .normalize import norm
@@ -416,5 +416,6 @@ def run():
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     logging.getLogger("aiogram.event").setLevel(logging.WARNING)
     db = DB(os.environ.get("DB_PATH", "kvr.db"))
+    log.info("ads: %d, read again after rule change: %s", len(db.ads), reread(db))
     bot = Bot(os.environ["BOT_TOKEN"], default=DefaultBotProperties(parse_mode="HTML"))
     asyncio.run(App(bot, db, Collector(db)).main())

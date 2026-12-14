@@ -9,7 +9,7 @@ import pytest
 
 from kvr import cards, places
 from kvr.bot import App, typed_budget
-from kvr.collect import ingest, read_page
+from kvr.collect import ingest, read_page, reread
 from kvr.db import DB
 from kvr.match import fits, relaxed, search
 from kvr.texts import T
@@ -186,3 +186,11 @@ def test_read_channel_page():
     page = ('<div class="tgme_widget_message_wrap x"><div data-post="chan/12"><a class="tgme_widget_message_photo_wrap"></a><div class="tgme_widget_message_text js-message_text" dir="auto">Salom<br/>bo&#39;sh</div>'
             '<time datetime="2026-12-14T10:00:00+00:00">')
     assert read_page(page) == [("https://t.me/chan/12", 1797242400, "Salom\nbo'sh", True)]
+
+
+def test_rule_change_reads_stored_ads_again():
+    db = seed(DB(":memory:"))
+    n, some = len(db.ads), min(db.ads)
+    db.update_ad(some, {**db.ads[some], "price": 1})
+    assert reread(db) == (n, 0) and db.ads[some]["price"] == 900_000 and len(db.ads) == n
+    assert reread(db) is None

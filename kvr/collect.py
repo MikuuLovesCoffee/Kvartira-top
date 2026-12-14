@@ -10,7 +10,7 @@ from datetime import datetime
 import aiohttp
 
 from .normalize import norm
-from .parse import CLOSED, keys, parse, split
+from .parse import CLOSED, VERSION, keys, parse, split
 
 log = logging.getLogger("collect")
 HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; KvartiraTopBot/1.0)"}
@@ -55,9 +55,31 @@ def ingest(db, link, at, text, photo, chat=""):
     return new
 
 
+def reread(db):
+    """After a rule change (parse.VERSION), read the stored texts again. Returns (kept, dropped)."""
+    if db.get("version") == VERSION:
+        return None
+    kept = dropped = 0
+    db.c.execute("BEGIN")
+    for ad in list(db.ads.values()):
+        parts = [p for p in map(parse, split(ad["text"])) if p]
+        if len(parts) == 1:
+            db.update_ad(ad["id"], parts[0])
+            kept += 1
+            continue
+        db.gone(ad["id"])
+        dropped += 1
+        for p in parts:
+            db.add_ad(p, *keys(p), ad["link"], ad["chat"], ad["last_seen"], ad["photo"])
+    db.put("version", VERSION)
+    db.c.execute("COMMIT")
+    return kept, dropped
+
+
 class Collector:
     def __init__(self, db):
         self.db = db
+        self.read = {}  # link -> hash of its text, so an unchanged post is not read twice
         self.http = None
         self.gate = asyncio.Semaphore(3)
         self.live_gate = asyncio.Semaphore(10)
@@ -86,8 +108,9 @@ class Collector:
                 break
             ids = [int(p[0].rsplit("/", 1)[1]) for p in posts]
             for link, at, text, photo in posts:
-                if at >= oldest:
-                    new += ingest(self.db, link, at, text, photo, name)   # already known posts are read again to notice edits
+                if at >= oldest and self.read.get(link) != hash(text):  # an edited post (often "closed") is read again
+                    self.read[link] = hash(text)
+                    new += ingest(self.db, link, at, text, photo, name)
             top = max(top, *ids)
             if min(ids) <= mark or posts[0][1] < oldest or min(ids) == before:
                 break
@@ -104,6 +127,8 @@ class Collector:
             else:
                 new += res
         old = self.db.cleanup()
+        if len(self.read) > 100_000:
+            self.read.clear()
         self.db.put("last_round", int(time.time()))
         log.info("round done: %d new ads, %d active, %d expired, %d channels failed", len(new), len(self.db.ads), old, bad)
         return new
