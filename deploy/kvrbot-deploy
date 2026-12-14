@@ -1,0 +1,24 @@
+#!/bin/bash
+# Installed as /usr/local/bin/kvrbot-deploy. Reads a tar.gz of the code on stdin, switches to it, goes back if the bot does not stay up.
+set -euo pipefail
+umask 022
+root=/opt/kvrbot
+exec 9>"$root/.deploy.lock"; flock -w 120 9
+new="$root/releases/$(date +%Y%m%d-%H%M%S)"
+old=$(readlink -f "$root/current" || true)
+mkdir -p "$new"
+head -c 5000000 | tar -xz --no-same-owner -C "$new"
+test -f "$new/kvr/__main__.py"
+"$root/venv/bin/pip" install -q --disable-pip-version-check -r "$new/requirements.txt"
+(cd "$new" && "$root/venv/bin/python" -c "import kvr.bot")
+switch() { ln -sfn "$1" "$root/next" && mv -T "$root/next" "$root/current" && sudo /usr/bin/systemctl restart kvrbot.service; }
+switch "$new"
+sleep 12
+if [ "$(systemctl is-active kvrbot)" = active ] && [ "$(systemctl show -p NRestarts --value kvrbot)" = 0 ]; then
+  echo "live: $(basename "$new")"
+  ls -1dt "$root"/releases/* | tail -n +6 | xargs -r rm -rf
+else
+  echo "new version did not stay up"
+  if [ -n "$old" ] && [ -d "$old" ]; then switch "$old"; echo "went back to $(basename "$old")"; fi
+  exit 1
+fi
