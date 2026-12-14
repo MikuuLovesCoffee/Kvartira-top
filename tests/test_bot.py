@@ -35,6 +35,9 @@ class FakeBot:
         self.sent.append(m)
         return m
 
+    async def set_my_commands(self, commands, **kw):
+        pass
+
     async def edit_message_text(self, text, chat_id, message_id, reply_markup):
         m = next(x for x in self.sent if x.message_id == message_id)
         m.text, m.kb = text, reply_markup.inline_keyboard
