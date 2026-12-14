@@ -47,6 +47,9 @@ class FakeBot:
 class FakeCollector:
     dead = set()
 
+    def sources(self):
+        return ["x"]
+
     async def alive(self, ad):
         return ad["link"] not in self.dead
 
