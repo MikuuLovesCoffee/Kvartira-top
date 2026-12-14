@@ -1,0 +1,86 @@
+"""All words the client sees, in Uzbek and Russian."""
+
+T = {
+    "lang": ("Tilni tanlang / Выберите язык",) * 2,
+    "hello": (
+        "🏠 <b>Kvartira Top</b>\n\nBir nechta savolga javob bering, men Toshkentdagi ijara kanallaridan sizga mos e'lonlarni topib beraman. Bir xil e'lonlar takrorlanmaydi.",
+        "🏠 <b>Kvartira Top</b>\n\nОтветьте на несколько вопросов, и я найду подходящие объявления из каналов аренды Ташкента. Одинаковые объявления не повторяются."),
+    "q_kind": ("Nima qidiryapsiz?", "Что ищете?"),
+    "q_who": ("Kim yashaydi?", "Кто будет жить?"),
+    "q_people": ("Necha kishi ko'chib o'tadi?", "Сколько человек заселяется?"),
+    "q_place": (
+        "Qayerdan qidiramiz?\n\nTugmani tanlang yoki joy nomini yozing (masalan: <i>Novza</i>, <i>Oloy</i>, <i>TATU</i>).",
+        "Где ищем?\n\nВыберите кнопку или напишите место (например: <i>Новза</i>, <i>Алайский</i>, <i>ТУИТ</i>)."),
+    "q_district": ("Tumanlarni tanlang (bir nechta mumkin):", "Выберите районы (можно несколько):"),
+    "q_metro": ("Metro bekatlarini tanlang (bir nechta mumkin):", "Выберите станции метро (можно несколько):"),
+    "q_uni": ("Qaysi o'quv yurtiga yaqin bo'lsin? (3 km gacha)", "Рядом с каким вузом? (до 3 км)"),
+    "q_loc": ("Ish joyingiz yoki kerakli joyning lokatsiyasini yuboring (📎 → Joylashuv). 3 km atrofidan qidiraman.", "Отправьте геолокацию работы или нужного места (📎 → Геопозиция). Ищу в радиусе 3 км."),
+    "q_budget_person": ("Har bir kishi oyiga ko'pi bilan qancha to'laydi?", "Сколько максимум платит каждый в месяц?"),
+    "q_budget_total": ("Butun kvartira uchun oyiga ko'pi bilan qancha?", "Сколько максимум за всю квартиру в месяц?"),
+    "q_budget_day": ("Bir kunga ko'pi bilan qancha?", "Сколько максимум за сутки?"),
+    "q_budget_text": ("Summani yozing. Masalan: <i>900 ming</i>, <i>1.2 mln</i> yoki <i>350$</i>", "Напишите сумму. Например: <i>900 тыс</i>, <i>1.2 млн</i> или <i>350$</i>"),
+    "bad_sum": ("Summani tushunmadim. Shunday yozing: <i>900 ming</i>, <i>1.2 mln</i> yoki <i>350$</i>", "Не понял сумму. Напишите так: <i>900 тыс</i>, <i>1.2 млн</i> или <i>350$</i>"),
+    "bad_place": ("Bunday joyni topmadim. Boshqacha yozib ko'ring yoki tugmadan tanlang.", "Не нашёл такое место. Напишите иначе или выберите кнопку."),
+    "q_rooms": ("Necha xonali? (bir nechta mumkin)", "Сколько комнат? (можно несколько)"),
+    "q_extras": ("Muhim shartlar bormi? Keraklisini belgilang yoki o'tkazib yuboring.", "Есть важные условия? Отметьте или пропустите."),
+    "q_days": ("Qancha kunlik e'lonlar kerak?\n\nYangi e'londa joy bo'sh bo'lish ehtimoli ko'proq.", "За сколько дней искать?\n\nЧем свежее объявление, тем больше шанс, что жильё свободно."),
+    "confirm": ("Tekshiring:", "Проверьте:"),
+    "step": ("Savol {0}/{1}", "Вопрос {0}/{1}"),
+
+    "share": ("👥 Sherikka joy", "👥 Место / подселение"), "whole": ("🏠 Butun kvartira", "🏠 Квартира целиком"),
+    "either": ("🔀 Ikkalasi ham", "🔀 И то, и другое"), "hostel": ("🛏 Yotoqxona / hostel", "🛏 Хостел / общежитие"), "daily": ("🌙 Kunlik ijara", "🌙 Посуточно"),
+    "girls": ("👩 Qizlar", "👩 Девушки"), "boys": ("👨 Yigitlar", "👨 Парни"), "family": ("👨‍👩‍👧 Oila", "👨‍👩‍👧 Семья"),
+    "couple": ("💍 Er-xotin", "💍 Муж и жена"), "mixed": ("👫 Aralash guruh", "👫 Смешанная группа"),
+    "solo": ("1 (yolg'izman)", "1 (я один/одна)"),
+    "m_district": ("🏙 Tuman", "🏙 Район"), "m_metro": ("🚇 Metro", "🚇 Метро"), "m_uni": ("🎓 O'quv yurti", "🎓 Вуз"), "m_loc": ("📍 Lokatsiya", "📍 Геолокация"), "m_any": ("🌍 Butun Toshkent", "🌍 Весь Ташкент"),
+    "any_budget": ("Farqi yo'q", "Не важно"), "other_sum": ("✏️ Boshqa summa", "✏️ Другая сумма"),
+    "to_person": ("👤 Kishi boshiga hisoblash", "👤 Считать на человека"), "to_total": ("🏠 Umumiy narx bo'yicha", "🏠 По общей цене"),
+    "any_rooms": ("Farqi yo'q", "Не важно"),
+    "nobroker": ("Maklersiz", "Без маклера"), "nohost": ("Uy egasi yashamasin", "Без хозяина"), "utilities": ("Kommunal ichida", "Коммуналка включена"),
+    "photo": ("Rasmi bor", "С фото"), "washer": ("Kir yuvish mashinasi", "Стиральная машина"), "wifi": ("Wi-Fi", "Wi-Fi"), "aircon": ("Konditsioner", "Кондиционер"),
+    "d1": ("Bugungi (24 soat)", "За сутки"), "d3": ("3 kun", "3 дня"), "d7": ("7 kun", "7 дней"), "d15": ("15 kun", "15 дней"),
+    "next": ("Davom etish ➡️", "Дальше ➡️"), "skip": ("O'tkazib yuborish ➡️", "Пропустить ➡️"), "back": ("⬅️ Orqaga", "⬅️ Назад"),
+    "go": ("🔎 Qidirish", "🔎 Искать"), "edit": ("✏️ O'zgartirish", "✏️ Изменить"), "restart": ("🔄 Yangi qidiruv", "🔄 Новый поиск"),
+    "send_loc": ("📍 Lokatsiyamni yuborish", "📍 Отправить геолокацию"), "my_loc": ("tanlangan lokatsiya", "выбранная точка"),
+
+    "f_kind": ("Tur", "Тип"), "f_who": ("Kim", "Кто"), "f_people": ("Necha kishi", "Человек"), "f_place": ("Joy", "Где"), "f_budget": ("Byudjet", "Бюджет"),
+    "f_rooms": ("Xonalar", "Комнаты"), "f_extras": ("Shartlar", "Условия"), "f_days": ("E'lonlar", "Объявления"),
+    "per_person": ("kishi boshiga", "с человека"), "total": ("umumiy", "всего"), "per_day": ("kuniga", "в сутки"), "up_to": ("{0} gacha", "до {0}"), "near": ("{0} yaqinida", "рядом: {0}"),
+
+    "searching": ("🔎 Qidiryapman va e'lonlar o'chirilmaganini tekshiryapman…", "🔎 Ищу и проверяю, не удалены ли объявления…"),
+    "found": ("Topildi: <b>{0}</b> ta e'lon. Avval eng moslari.", "Найдено объявлений: <b>{0}</b>. Сначала самые подходящие."),
+    "shown": ("Ko'rsatildi. Yana {0} ta bor.", "Показал. Есть ещё {0}."),
+    "shown_all": ("Hammasi shu. Yangi e'lon chiqsa, xabar beraymi?", "Это всё. Сообщить, когда появятся новые?"),
+    "none": ("Bu shartlarga mos e'lon hozir yo'q.", "Под эти условия сейчас ничего нет."),
+    "none_hint": ("Bitta shartni yumshatsak, quyidagilar chiqadi:", "Если смягчить одно условие, найдётся:"),
+    "none_alert": ("Yangi e'lon chiqsa, xabar berishim mumkin.", "Могу сообщить, когда появится новое."),
+    "x_days": ("15 kunlik e'lonlar", "За 15 дней"), "x_budget": ("Byudjet +25%", "Бюджет +25%"), "x_extras": ("Qo'shimcha shartlarsiz", "Без доп. условий"), "x_rooms": ("Xonalar soni farqsiz", "Любое число комнат"),
+    "x_kind": ("Sherikka ham, butun kvartira ham", "И подселение, и целиком"), "x_where": ("Butun Toshkent", "Весь Ташкент"), "x_all": ("Faqat tur va kim bo'yicha", "Только тип и кто живёт"),
+    "more": ("➕ Yana ko'rsatish", "➕ Показать ещё"), "alert_on": ("🔔 Yangilarini yuborib tur", "🔔 Присылать новые"), "alert_off": ("🔕 Xabarlarni to'xtatish", "🔕 Не присылать"),
+    "alert_is_on": ("🔔 Yoqildi. Mos yangi e'lon chiqsa yuboraman (08:00–23:00).\nTo'xtatish: /stop", "🔔 Включено. Пришлю подходящие новые объявления (08:00–23:00).\nОтключить: /stop"),
+    "alert_is_off": ("🔕 Xabarlar o'chirildi.", "🔕 Уведомления отключены."), "alert_new": ("🔔 Yangi e'lon", "🔔 Новое объявление"), "alert_more": ("Yana {0} ta yangi e'lon bor.", "Есть ещё {0} новых."),
+    "no_query": ("Avval qidiruvni to'ldiring: /new", "Сначала заполните поиск: /new"),
+
+    "c_share": ("👥 Sherikka joy", "👥 Подселение"), "c_whole": ("🏠 Butun kvartira", "🏠 Квартира целиком"), "c_hostel": ("🛏 Hostel", "🛏 Хостел"), "c_daily": ("🌙 Kunlik", "🌙 Посуточно"),
+    "w_girls": ("qizlarga", "девушкам"), "w_boys": ("yigitlarga", "парням"), "w_family": ("oilaga", "семье"),
+    "no_price": ("narxi yozilmagan", "цена не указана"), "each": ("har biringizga ≈ {0}", "≈ {0} с каждого"), "rooms_n": ("{0} xona", "{0} комн."), "places_n": ("{0} kishiga joy", "мест: {0}"),
+    "same_district": ("shu tumanda, aniq joyi yozilmagan", "тот же район, точное место не указано"), "km": ("≈ {0} km", "≈ {0} км"),
+    "says_nobroker": ("maklersiz deb yozilgan", "пишут «без маклера»"), "has_broker": ("makler", "маклер"), "host_yes": ("uy egasi/oila bilan", "с хозяином/семьёй"), "host_no": ("uy egasisiz", "без хозяина"),
+    "util_yes": ("kommunal ichida", "коммуналка включена"), "util_no": ("kommunal alohida", "коммуналка отдельно"), "deposit": ("depozit bor", "есть депозит"),
+    "ask": ("So'rab oling", "Уточните"), "a_price": ("narxi", "цена"), "a_who": ("kimga berilishi", "кому сдают"), "a_util": ("kommunal", "коммуналка"), "a_broker": ("makler haqi", "комиссия"), "a_host": ("uy egasi yashaydimi", "живёт ли хозяин"), "a_people": ("nechta joy bo'shligi", "сколько мест свободно"),
+    "posted": ("{0}", "{0}"), "today": ("bugun", "сегодня"), "yesterday": ("kecha", "вчера"), "days_ago": ("{0} kun oldin", "{0} дн. назад"), "copies": ("{0} marta qo'yilgan", "публиковали {0} раз"),
+    "open": ("📄 E'lonni ochish", "📄 Открыть"), "taken": ("❌ Band ekan", "❌ Уже занято"), "wrong": ("⚠️ Noto'g'ri", "⚠️ Ошибка"),
+    "thanks": ("Rahmat, belgilab qo'ydim.", "Спасибо, отметил."), "stale": ("Bu eski tugma. /new bosing.", "Это старая кнопка. Нажмите /new."), "wait": ("Biroz kuting…", "Секунду…"),
+    "safety": ("⚠️ Uyni ko'rmasdan oldindan pul yubormang. E'lon turgani joy hali bo'sh degani emas, qo'ng'iroq qilib so'rang.", "⚠️ Не переводите деньги, пока не увидели жильё. Если объявление висит, это ещё не значит, что место свободно: позвоните и уточните."),
+    "help": (
+        "/new – yangi qidiruv\n/find – oxirgi qidiruvni takrorlash\n/stop – yangi e'lon xabarlarini o'chirish\n/lang – til\n/delete – ma'lumotlarimni o'chirish\n\nE'lonlar ochiq Telegram kanallaridan olinadi va qoidalar bilan avtomatik o'qiladi, shuning uchun xato bo'lishi mumkin. Asl e'lonni doim ochib ko'ring.\n\nMen faqat Telegram ID, til va qidiruv shartlaringizni saqlayman.",
+        "/new – новый поиск\n/find – повторить последний поиск\n/stop – отключить новые объявления\n/lang – язык\n/delete – удалить мои данные\n\nОбъявления берутся из открытых Telegram-каналов и читаются автоматически по правилам, поэтому возможны ошибки. Всегда открывайте оригинал.\n\nЯ храню только ваш Telegram ID, язык и условия поиска."),
+    "deleted": ("Ma'lumotlaringiz o'chirildi. Qaytadan boshlash: /start", "Ваши данные удалены. Начать заново: /start"),
+    "use_buttons": ("Tugmalardan foydalaning yoki /new bosing.", "Используйте кнопки или нажмите /new."),
+    "mln": ("mln", "млн"), "ming": ("ming", "тыс"), "som": ("so'm", "сум"),
+}
+
+
+def t(key, lang, *args):
+    s = T[key][1 if lang == "ru" else 0]
+    return s.format(*args) if args else s
