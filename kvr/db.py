@@ -15,9 +15,13 @@ CREATE TABLE IF NOT EXISTS users(
   alerts INTEGER DEFAULT 0, alert_from INTEGER DEFAULT 0, created INTEGER);
 CREATE TABLE IF NOT EXISTS seen(user INTEGER, ad INTEGER, PRIMARY KEY(user, ad)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS reports(user INTEGER, ad INTEGER, kind TEXT, at INTEGER, PRIMARY KEY(user, ad, kind)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS activity(user INTEGER, day TEXT, PRIMARY KEY(user, day)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS searches(user INTEGER, at INTEGER, query TEXT, found INTEGER);
+CREATE INDEX IF NOT EXISTS searches_at ON searches(at);
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
 """
 KEEP_DAYS = 16
+STATS_DAYS = 90
 TAKEN_REPORTS = 2  # this many different people must say "taken" before an ad is hidden from everyone
 
 
@@ -75,6 +79,8 @@ class DB:
         self.c.execute("DELETE FROM ads WHERE last_seen<?", (old,))
         self.c.execute("DELETE FROM seen WHERE ad NOT IN (SELECT id FROM ads)")
         self.c.execute("DELETE FROM reports WHERE at<?", (old,))
+        self.c.execute("DELETE FROM searches WHERE at<?", (int(time.time()) - STATS_DAYS * 86400,))
+        self.c.execute("DELETE FROM activity WHERE day<date('now', ?)", (f"-{STATS_DAYS} days",))
         return len(ids)
 
     def report(self, user, ad, kind):
@@ -101,8 +107,19 @@ class DB:
         self.c.execute(f"UPDATE users SET {','.join(k + '=?' for k in f)} WHERE id=?", (*f.values(), uid))
 
     def forget(self, uid):
-        for sql in ("DELETE FROM users WHERE id=?", "DELETE FROM seen WHERE user=?", "DELETE FROM reports WHERE user=?"):
+        for sql in ("DELETE FROM users WHERE id=?", "DELETE FROM seen WHERE user=?", "DELETE FROM reports WHERE user=?",
+                    "DELETE FROM activity WHERE user=?", "DELETE FROM searches WHERE user=?"):
             self.c.execute(sql, (uid,))
+
+    def touch(self, uid, day):
+        self.c.execute("INSERT OR IGNORE INTO activity VALUES(?,?)", (uid, day))
+
+    def searched(self, uid, query, found):
+        """For statistics; an own location is not kept, only the fact that one was used."""
+        q = dict(query)
+        if (q.get("where") or {}).get("point"):
+            q["where"] = {"mode": "loc", "point": True}
+        self.c.execute("INSERT INTO searches VALUES(?,?,?,?)", (uid, int(time.time()), json.dumps(q, ensure_ascii=False), found))
 
     def seen(self, uid):
         return {r["ad"] for r in self.c.execute("SELECT ad FROM seen WHERE user=?", (uid,))}
