@@ -26,3 +26,7 @@ Use a second test bot: one token cannot run in two places at once.
 - Every push to `main` runs the tests and deploys. If the new version does not stay up, the old one comes back.
 - Logs: `journalctl -u kvrbot -f`
 - The token is only in `/etc/kvrbot.env` on the server.
+
+## Statistics
+
+Put a long random `ADMIN_CODE=...` in `/etc/kvrbot.env` and restart the bot. The first person who sends `/admin CODE` to the bot becomes the owner; after that `/stats` works only for them.

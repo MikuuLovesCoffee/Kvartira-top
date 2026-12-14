@@ -73,10 +73,16 @@ T = {
     "thanks": ("Rahmat, belgilab qo'ydim.", "Спасибо, отметил."), "stale": ("Bu eski tugma. /new bosing.", "Это старая кнопка. Нажмите /new."), "wait": ("Biroz kuting…", "Секунду…"),
     "safety": ("⚠️ Uyni ko'rmasdan oldindan pul yubormang. E'lon turgani joy hali bo'sh degani emas, qo'ng'iroq qilib so'rang.", "⚠️ Не переводите деньги, пока не увидели жильё. Если объявление висит, это ещё не значит, что место свободно: позвоните и уточните."),
     "help": (
-        "/new – yangi qidiruv\n/find – oxirgi qidiruvni takrorlash\n/stop – yangi e'lon xabarlarini o'chirish\n/lang – til\n/delete – ma'lumotlarimni o'chirish\n\nE'lonlar ochiq Telegram kanallaridan olinadi va qoidalar bilan avtomatik o'qiladi, shuning uchun xato bo'lishi mumkin. Asl e'lonni doim ochib ko'ring.\n\nMen faqat Telegram ID, til va qidiruv shartlaringizni saqlayman.",
-        "/new – новый поиск\n/find – повторить последний поиск\n/stop – отключить новые объявления\n/lang – язык\n/delete – удалить мои данные\n\nОбъявления берутся из открытых Telegram-каналов и читаются автоматически по правилам, поэтому возможны ошибки. Всегда открывайте оригинал.\n\nЯ храню только ваш Telegram ID, язык и условия поиска."),
+        "/new – yangi qidiruv\n/find – oxirgi qidiruvni takrorlash\n/stop – yangi e'lon xabarlarini o'chirish\n/lang – til\n/delete – ma'lumotlarimni o'chirish\n\nE'lonlar ochiq Telegram kanallaridan olinadi va qoidalar bilan avtomatik o'qiladi, shuning uchun xato bo'lishi mumkin. Asl e'lonni doim ochib ko'ring.\n\nMen Telegram ID, til, qidiruv shartlaringiz va botdan foydalangan kunlaringizni (statistika uchun, 90 kun) saqlayman.",
+        "/new – новый поиск\n/find – повторить последний поиск\n/stop – отключить новые объявления\n/lang – язык\n/delete – удалить мои данные\n\nОбъявления берутся из открытых Telegram-каналов и читаются автоматически по правилам, поэтому возможны ошибки. Всегда открывайте оригинал.\n\nЯ храню ваш Telegram ID, язык, условия поиска и дни, когда вы пользовались ботом (для статистики, 90 дней)."),
     "deleted": ("Ma'lumotlaringiz o'chirildi. Qaytadan boshlash: /start", "Ваши данные удалены. Начать заново: /start"),
     "use_buttons": ("Tugmalardan foydalaning yoki /new bosing.", "Используйте кнопки или нажмите /new."),
+    "s_title": ("📊 Statistika", "📊 Статистика"), "s_users": ("Jami odamlar", "Всего людей"), "s_active": ("Faol", "Активные"), "s_today": ("bugun", "сегодня"), "s_d": ("kun", "дн."),
+    "s_alerts": ("Xabar yoqqanlar", "Включили уведомления"), "s_head": ("kun     yangi   faol  qidiruv", "день    новые  актив   поиск"), "s_searches": ("Qidiruvlar (7 kun)", "Поиски (7 дней)"),
+    "s_empty": ("topilmadi", "без результата"), "s_budget": ("O'rtacha byudjet (kishi boshiga)", "Средний бюджет (с человека)"), "s_ads": ("Faol e'lonlar", "Активные объявления"), "s_new24": ("24 soatda yangi", "новых за 24 часа"),
+    "s_round": ("Oxirgi yangilanish: {0} daqiqa oldin", "Последнее обновление: {0} мин. назад"), "s_reports": ("«Band» / «Noto'g'ri» belgilari", "Отметки «занято» / «ошибка»"), "s_refresh": ("🔄 Yangilash", "🔄 Обновить"),
+    "s_bot": ("Bot sarflayapti", "Бот использует"), "s_server": ("Serverda bo'sh", "Свободно на сервере"),
+    "s_owner": ("✅ Siz bot egasisiz. Statistika: /stats", "✅ Вы владелец бота. Статистика: /stats"),
     "mln": ("mln", "млн"), "ming": ("ming", "тыс"), "som": ("so'm", "сум"),
 }
 

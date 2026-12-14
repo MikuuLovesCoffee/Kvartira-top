@@ -1,5 +1,6 @@
 """The conversation: questions with buttons, results, alerts."""
 import asyncio
+import hmac
 import logging
 import os
 import re
@@ -12,7 +13,7 @@ from aiogram.filters import Command, CommandStart
 from aiogram.types import (BotCommand, CallbackQuery, InlineKeyboardButton as B, InlineKeyboardMarkup, KeyboardButton, LinkPreviewOptions,
                            Message, ReplyKeyboardMarkup, ReplyKeyboardRemove)
 
-from . import cards, places
+from . import cards, places, stats
 from .collect import EVERY, Collector, reread
 from .db import DB
 from .match import fits, relaxed, search
@@ -79,9 +80,19 @@ class App:
         d.message.register(self.on_lang, Command("lang"), private)
         d.message.register(self.on_help, Command("help"), private)
         d.message.register(self.on_delete, Command("delete"), private)
+        d.message.register(self.on_admin, Command("admin"), private)
+        d.message.register(self.on_stats, Command("stats"), private)
+        d.message.outer_middleware(self.count_visit)
+        d.callback_query.outer_middleware(self.count_visit)
         d.message.register(self.on_location, F.location, private)
         d.message.register(self.on_text, private)
         d.callback_query.register(self.on_button)
+
+    async def count_visit(self, handler, event, data):
+        chat = event.chat if isinstance(event, Message) else event.message and event.message.chat
+        if event.from_user and chat and chat.type == "private":
+            self.db.touch(event.from_user.id, stats.today().isoformat())
+        return await handler(event, data)
 
     # --- one question ----------------------------------------------------------------------------------------------
     def screen(self, u):
@@ -182,6 +193,26 @@ class App:
             return await m.answer(t("no_query", u["lang"]))
         await self.run(u["id"], fresh=True)
 
+    async def on_admin(self, m: Message):
+        """/admin CODE, once: whoever knows the code from the server becomes the owner. Later uses need the same code."""
+        u, code = self.db.user(m.from_user.id), os.environ.get("ADMIN_CODE", "")
+        given = m.text.partition(" ")[2].strip()
+        if len(code) < 16 or not hmac.compare_digest(given.encode(), code.encode()) or self.db.get("owner") not in (None, u["id"]):
+            return await m.answer(t("use_buttons", u["lang"]))
+        self.db.put("owner", u["id"])
+        await m.answer(t("s_owner", u["lang"]))
+        await self.send_stats(u)
+
+    async def on_stats(self, m: Message):
+        u = self.db.user(m.from_user.id)
+        if self.db.get("owner") != u["id"]:
+            return await m.answer(t("use_buttons", u["lang"]))
+        await self.send_stats(u)
+
+    async def send_stats(self, u):
+        kb = InlineKeyboardMarkup(inline_keyboard=[[B(text=t("s_refresh", u["lang"]), callback_data="s:stats")]])
+        await self.bot.send_message(u["id"], stats.report(self.db, self.rate, u["lang"], u["id"]), reply_markup=kb)
+
     # --- typed answers ---------------------------------------------------------------------------------------------
     async def on_location(self, m: Message):
         u = self.db.user(m.from_user.id)
@@ -229,6 +260,8 @@ class App:
             await c.answer()
             if rest[0] == "new":
                 return await self.show(uid, "kind", new=True, draft={})
+            if rest[0] == "stats":
+                return await self.send_stats(u) if self.db.get("owner") == uid else None
             if rest[0] == "edit" and u["query"]:
                 return await self.show(uid, "confirm", new=True, draft=u["query"])
             if rest[0] in ("on", "off"):
@@ -344,6 +377,7 @@ class App:
             page = await self.pick(found, PAGE)
             if fresh:
                 left = len([a for a in found if a["id"] in self.db.ads])
+                self.db.searched(uid, q, left if page else 0)
                 log.info("search kind=%s who=%s where=%s found=%d", q["kind"], q["who"], (q.get("where") or {}).get("mode"), left)
                 await wait.edit_text(t("found", lang, left) + "\n\n" + t("safety", lang) if page else t("none", lang))
             if not page and fresh:
