@@ -3,13 +3,14 @@ import asyncio
 import itertools
 import random
 import time
+from datetime import datetime, timezone
 from types import SimpleNamespace as N
 
 import pytest
 
 from kvr import cards, places
 from kvr.bot import App, typed_budget
-from kvr.collect import ingest, read_page, reread
+from kvr.collect import Collector, ingest, read_page, reread
 from kvr.db import DB
 from kvr.match import fits, relaxed, search
 from kvr.texts import T
@@ -194,3 +195,28 @@ def test_rule_change_reads_stored_ads_again():
     db.update_ad(some, {**db.ads[some], "price": 1})
     assert reread(db) == (n, 0) and db.ads[some]["price"] == 900_000 and len(db.ads) == n
     assert reread(db) is None
+
+
+def test_collector_reads_new_first_then_fills_older():
+    now = int(time.time())
+
+    class Pages(Collector):
+        top, asked = 100, []
+
+        async def page(self, url):
+            before = int(url.split("before=")[1]) if "before=" in url else self.top + 1
+            self.asked.append(before)
+            out = ""
+            for i in range(max(1, before - 20), before):  # one post an hour
+                at = datetime.fromtimestamp(now - (self.top - i) * 3600, timezone.utc).isoformat()
+                out += f'<div class="tgme_widget_message_wrap"><div data-post="c/{i}"><div class="tgme_widget_message_text js-message_text">Qizlarga sheriklikka joy bor, Novza metro, narxi {600 + i} ming</div><time datetime="{at}">'
+            return out
+
+    c = Pages(DB(":memory:"))
+    assert len(asyncio.run(c.channel("c"))) == 20 and c.asked == [101]
+    asyncio.run(c.older("c", pages=2))
+    assert len(c.db.ads) == 60 and c.db.get("back:c") == 41
+    asyncio.run(c.older("c", pages=9))
+    assert len(c.db.ads) == 100 and c.db.get("back:c") == 0
+    c.top, c.asked = 130, []
+    assert len(asyncio.run(c.channel("c"))) == 30 and c.asked == [131, 111]

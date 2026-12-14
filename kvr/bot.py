@@ -394,6 +394,7 @@ class App:
                 self.rate = await self.col.rate()
                 await self.col.round()
                 await self.alerts()
+                await self.col.fill()
             except Exception:
                 log.exception("background round failed")
             await asyncio.sleep(EVERY)

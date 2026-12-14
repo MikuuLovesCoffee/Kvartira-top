@@ -98,25 +98,47 @@ class Collector:
             await asyncio.sleep(0.3)
             return text
 
+    async def posts(self, name, before=None):
+        """One page of a channel: ads go to the database. Returns (lowest id, highest id, time of the oldest post, new ads)."""
+        posts = read_page(await self.page(f"https://t.me/s/{name}" + (f"?before={before}" if before else "")))
+        if not posts:
+            return None
+        new, oldest = [], time.time() - BACK_DAYS * 86400
+        for link, at, text, photo in posts:
+            if at >= oldest and self.read.get(link) != hash(text):  # an edited post (often "closed") is read again
+                self.read[link] = hash(text)
+                new += ingest(self.db, link, at, text, photo, name)
+        ids = [int(p[0].rsplit("/", 1)[1]) for p in posts]
+        return min(ids), max(ids), min(p[1] for p in posts), new
+
     async def channel(self, name):
-        """Read from the newest post back to the last one we know (or BACK_DAYS on the first visit)."""
-        mark, oldest = self.db.get("mark:" + name, 0), time.time() - BACK_DAYS * 86400
-        before, top, new = None, mark, []
-        for _ in range(80 if not mark else 10):
-            posts = read_page(await self.page(f"https://t.me/s/{name}" + (f"?before={before}" if before else "")))
-            if not posts:
+        """New posts since the last visit (at most 10 pages)."""
+        mark, before, top, new = self.db.get("mark:" + name, 0), None, 0, []
+        for _ in range(10 if mark else 1):
+            page = await self.posts(name, before)
+            if not page:
                 break
-            ids = [int(p[0].rsplit("/", 1)[1]) for p in posts]
-            for link, at, text, photo in posts:
-                if at >= oldest and self.read.get(link) != hash(text):  # an edited post (often "closed") is read again
-                    self.read[link] = hash(text)
-                    new += ingest(self.db, link, at, text, photo, name)
-            top = max(top, *ids)
-            if min(ids) <= mark or posts[0][1] < oldest or min(ids) == before:
+            low, high, _, ads = page
+            new += ads
+            top = max(top, high)
+            if not mark:
+                self.db.put("back:" + name, low)  # first visit: older posts are read later, see older()
+            if low <= mark or low == before:
                 break
-            before = min(ids)
-        self.db.put("mark:" + name, top)
+            before = low
+        if top > mark:
+            self.db.put("mark:" + name, top)
         return new
+
+    async def older(self, name, pages=6):
+        """Fill in the last BACK_DAYS of a channel a few pages at a time; the place is remembered across restarts."""
+        before = self.db.get("back:" + name, 0)
+        while before and pages:
+            page = await self.posts(name, before)
+            done = not page or page[0] >= before or page[2] < time.time() - BACK_DAYS * 86400
+            before = 0 if done else page[0]
+            self.db.put("back:" + name, before)
+            pages -= 1
 
     async def round(self):
         new, bad = [], 0
@@ -132,6 +154,11 @@ class Collector:
         self.db.put("last_round", int(time.time()))
         log.info("round done: %d new ads, %d active, %d expired, %d channels failed", len(new), len(self.db.ads), old, bad)
         return new
+
+    async def fill(self):
+        for res in await asyncio.gather(*(self.older(n) for n in SOURCES), return_exceptions=True):
+            if isinstance(res, Exception):
+                log.warning("older posts failed: %r", res)
 
     async def rate(self):
         """Official dollar rate (cbu.uz), refreshed twice a day."""
