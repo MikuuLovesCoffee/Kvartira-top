@@ -4,6 +4,7 @@ import hmac
 import logging
 import os
 import re
+import time
 from collections import defaultdict
 
 from aiogram import Bot, Dispatcher, F
@@ -497,16 +498,23 @@ class App:
                 log.exception("alert failed")
 
     async def background(self):
+        """Refresh the ads every EVERY seconds; the channel has its own, finer rhythm."""
+        due = 0
         while True:
             try:
-                self.rate = await self.col.rate()
-                await self.col.round()
-                await self.alerts()
+                if time.time() >= due:
+                    due = time.time() + EVERY
+                    self.rate = await self.col.rate()
+                    await self.col.round()
+                    await self.alerts()
+                    await self.col.fill()
+                    found = await self.col.discover()
+                    if found:
+                        await self.admin.found(found)
                 await self.admin.channel_tick()
-                await self.col.fill()
             except Exception:
                 log.exception("background round failed")
-            await asyncio.sleep(EVERY)
+            await asyncio.sleep(min(300, EVERY))
 
     async def main(self):
         await self.col.open()

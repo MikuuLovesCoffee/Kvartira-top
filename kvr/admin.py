@@ -60,7 +60,7 @@ class Admin:
     async def menu(self):
         self.step()
         await self.say(t("ad_menu", self.lang()), [self.b("s_title", "stats"), self.b("s_people", "users")], [self.b("ad_links", "links"), self.b("ad_cast", "cast")],
-                       [self.b("ad_promo", "promo"), self.b("ad_channel", "channel")], [self.b("ad_del", "del")])
+                       [self.b("ad_promo", "promo"), self.b("ad_channel", "channel")], [self.b("ad_src", "src"), self.b("ad_del", "del")])
 
     async def button(self, u, what, arg=None, arg2=None):
         self.step()
@@ -68,9 +68,12 @@ class Admin:
             return await self.app.send_stats(u)
         if what == "users":
             return await self.app.send_people(u, 0)
-        page = {"menu": self.menu, "links": self.links, "cast": self.cast_ask, "promo": self.promos, "channel": self.channel, "del": self.delete_ask}.get(what)
+        page = {"menu": self.menu, "links": self.links, "cast": self.cast_ask, "promo": self.promos, "channel": self.channel, "del": self.delete_ask, "src": self.sources}.get(what)
         if page:
             return await page()
+        if what in ("srcadd", "srcoff"):
+            self.step(what)
+            return await self.say(t("ad_" + what, self.lang()), [self.b("back", "src")])
         if what == "delgo":
             if int(arg) != self.owner:
                 self.db.forget(int(arg))
@@ -105,6 +108,8 @@ class Admin:
             return await self.say(t("ad_link_ready", lang, src, self.link(src)), [self.b("ad_links", "links")])
         if name == "cast":
             return await self.cast_preview(m)
+        if name in ("srcadd", "srcoff"):
+            return await self.source_change(name, (m.text or "").strip())
         if name == "del":
             return await self.delete_sure((m.text or "").strip())
         if name == "promo_msg":
@@ -116,6 +121,50 @@ class Admin:
             self.db.put("promo_draft", {"msg": step["msg"], "contact": m.text[:500]})
             self.step()
             return await self.say(t("ad_promo_who", lang), [self.b("ad_all", "pwho:all"), self.b("girls", "pwho:girls")], [self.b("boys", "pwho:boys"), self.b("family", "pwho:family")])
+
+    # --- channels the bot reads ------------------------------------------------------------------------------------
+    async def sources(self):
+        lang, col = self.lang(), self.app.col
+        live, extra = col.sources(), {n.lower() for n in self.db.get("sources_extra", [])}
+        n = {r["chat"].lower(): r["n"] for r in self.db.c.execute("SELECT chat, count(*) AS n FROM ads WHERE gone=0 GROUP BY lower(chat)")}
+        left = self.db.c.execute("SELECT count(*) FROM candidates WHERE checked=0").fetchone()[0]
+        out = [t("ad_src_head", lang, len(live), sum(x.lower() in extra for x in live), left), ""]
+        for x in sorted(live, key=lambda x: -n.get(x.lower(), 0)):
+            line = f"{'🆕 ' if x.lower() in extra else ''}<a href=\"https://t.me/{x}\">{x}</a>: {n.get(x.lower(), 0)}"
+            if sum(map(len, out)) + len(line) > 3700:
+                out.append("…")
+                break
+            out.append(line)
+        await self.say("\n".join(out), [self.b("ad_src_add", "srcadd"), self.b("ad_src_off", "srcoff")], [self.b("back", "menu")])
+
+    async def source_change(self, what, text):
+        lang = self.lang()
+        name = re.sub(r"^(https?://)?(t|telegram)\.me/(s/)?|^@", "", text).split("/")[0].split("?")[0]
+        if not re.fullmatch(r"[A-Za-z]\w{4,31}", name):
+            return await self.say(t("ad_src_bad", lang), [self.b("back", "src")])
+        extra, off = self.db.get("sources_extra", []), self.db.get("sources_off", [])
+        same = lambda x: x.lower() == name.lower()
+        if what == "srcoff":
+            if not any(map(same, self.app.col.sources())):
+                return await self.say(t("ad_src_unknown", lang), [self.b("back", "src")])
+            self.db.put("sources_off", off + [name])
+            self.step()
+            return await self.say(t("ad_src_removed", lang, name), [self.b("back", "src")])
+        try:
+            readable, fresh, ads = await self.app.col.look(name)
+        except Exception:
+            readable = False
+        if not readable:
+            return await self.say(t("ad_src_closed", lang), [self.b("back", "src")])
+        self.db.put("sources_off", [x for x in off if not same(x)])
+        if not any(map(same, self.app.col.sources())):
+            self.db.put("sources_extra", extra + [name])
+        self.step()
+        await self.say(t("ad_src_added", lang, name, fresh, ads), [self.b("back", "src")])
+
+    async def found(self, names):
+        if self.owner:
+            await self.say(t("ad_src_found", self.lang(), len(names)) + "\n" + "\n".join(f"https://t.me/{n}" for n in names), [self.b("ad_src", "src")])
 
     # --- delete a person -------------------------------------------------------------------------------------------
     async def delete_ask(self):
