@@ -27,6 +27,6 @@ Use a second test bot: one token cannot run in two places at once.
 - Logs: `journalctl -u kvrbot -f`
 - The token is only in `/etc/kvrbot.env` on the server.
 
-## Statistics
+## Owner menu
 
-Put a long random `ADMIN_CODE=...` in `/etc/kvrbot.env` and restart the bot. The first person who sends `/admin CODE` to the bot becomes the owner; after that `/stats` (numbers) and `/users` (people with profile links) work only for them.
+Put a long random `ADMIN_CODE=...` in `/etc/kvrbot.env` and restart the bot. The first person who sends `/admin CODE` to the bot becomes the owner. After that `/admin` opens a menu only they can use: statistics, users, tracking links, a message to everyone, promoted ads (always marked as advertising) and automatic posts to a channel.
