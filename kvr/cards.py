@@ -1,5 +1,6 @@
 """Turn an ad or a request into text."""
 import html
+import re
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -86,6 +87,24 @@ def card(ad, q, rate, lang, number=None):
     body = ad["text"][:700] + ("…" if len(ad["text"]) > 700 else "")
     lines.append(f"<blockquote expandable>{html.escape(body, quote=False)}</blockquote>")
     return "\n".join(lines)
+
+
+def post(ad, rate, lang="uz"):
+    """Short version for the channel: no phone numbers, the original post has them."""
+    f = ad["flags"]
+    who = ", ".join(t("w_" + w, lang) for w in ("girls", "boys", "family") if w in ad["who"])
+    other = f" (≈ {uzs(ad['price'] * rate, lang)})" if ad["cur"] == "USD" else ""
+    unit = " " + t("per_person", lang) if ad["kind"] == "share" else ""
+    spot = ", ".join(dict.fromkeys([places.name(d, lang) for d in ad["districts"][:2]] + [places.name(p, lang) for p in ad["points"][:2]]))
+    lines = [f"<b>{t('c_' + ad['kind'], lang)} · {who}</b>", "", f"💰 <b>{amount(ad['price'], ad['cur'], lang)}</b>{other}{unit}", "📍 " + html.escape(spot, quote=False)]
+    size = ([t("rooms_n", lang, ad["rooms"])] if ad["rooms"] else []) + ([t("places_n", lang, ad["need"])] if ad["need"] else [])
+    if size:
+        lines.append("🛏 " + " · ".join(size))
+    facts = [t(k, lang) for k, on in (("says_nobroker", f["nobroker"]), ("host_no", f["nohost"]), ("util_yes", f["utilities"]), ("washer", f["washer"]), ("wifi", f["wifi"]), ("aircon", f["aircon"])) if on]
+    if facts:
+        lines.append("ℹ️ " + ", ".join(facts))
+    tags = ["#" + re.sub(r"\W", "", places.name(d, lang)) for d in ad["districts"][:2]] + ["#" + t("w_" + w, lang) for w in ad["who"]]
+    return "\n".join(lines + ["", " ".join(tags)])
 
 
 def place_text(w, lang):

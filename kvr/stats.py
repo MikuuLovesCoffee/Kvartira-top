@@ -52,6 +52,7 @@ def report(db, rate, lang, owner=0):
     lines = [f"<b>{t('s_title', lang)}</b> · {datetime.now(TASHKENT):%d.%m %H:%M}", "",
              f"👥 {t('s_users', lang)}: <b>{one('SELECT count(*) FROM users WHERE id<>?', owner)}</b>",
              f"{t('s_active', lang)}: {t('s_today', lang)} <b>{active(day0)}</b> · 7 {t('s_d', lang)} <b>{active(days[6])}</b> · 30 {t('s_d', lang)} <b>{active(day0 - timedelta(days=29))}</b>",
+             f"🔁 {t('s_back', lang)}: <b>{one('SELECT count(*) FROM (SELECT user FROM activity WHERE user<>? GROUP BY user HAVING count(*)>1)', owner)}</b> · 🚫 {t('s_blocked', lang)}: <b>{one('SELECT count(*) FROM users WHERE id<>? AND blocked=1', owner)}</b>",
              f"🔔 {t('s_alerts', lang)}: <b>{one('SELECT count(*) FROM users WHERE id<>? AND alerts=1', owner)}</b>", ""]
 
     rows = []
