@@ -73,8 +73,8 @@ T = {
     "thanks": ("Rahmat, belgilab qo'ydim.", "Спасибо, отметил."), "stale": ("Bu eski tugma. /new bosing.", "Это старая кнопка. Нажмите /new."), "wait": ("Biroz kuting…", "Секунду…"),
     "safety": ("⚠️ Uyni ko'rmasdan oldindan pul yubormang. E'lon turgani joy hali bo'sh degani emas, qo'ng'iroq qilib so'rang.", "⚠️ Не переводите деньги, пока не увидели жильё. Если объявление висит, это ещё не значит, что место свободно: позвоните и уточните."),
     "help": (
-        "/new – yangi qidiruv\n/find – oxirgi qidiruvni takrorlash\n/stop – barcha xabarlarni o'chirish\n/reklama – reklama berish\n/lang – til\n/delete – ma'lumotlarimni o'chirish\n\nE'lonlar ochiq Telegram kanallaridan olinadi va qoidalar bilan avtomatik o'qiladi, shuning uchun xato bo'lishi mumkin. Asl e'lonni doim ochib ko'ring.",
-        "/new – новый поиск\n/find – повторить последний поиск\n/stop – отключить все уведомления\n/reklama – разместить рекламу\n/lang – язык\n/delete – удалить мои данные\n\nОбъявления берутся из открытых Telegram-каналов и читаются автоматически по правилам, поэтому возможны ошибки. Всегда открывайте оригинал."),
+        "/new – yangi qidiruv\n/find – oxirgi qidiruvni takrorlash\n/stop – barcha xabarlarni o'chirish\n/lang – til\n/delete – ma'lumotlarimni o'chirish\n\nE'lonlar ochiq Telegram kanallaridan olinadi va qoidalar bilan avtomatik o'qiladi, shuning uchun xato bo'lishi mumkin. Asl e'lonni doim ochib ko'ring.",
+        "/new – новый поиск\n/find – повторить последний поиск\n/stop – отключить все уведомления\n/lang – язык\n/delete – удалить мои данные\n\nОбъявления берутся из открытых Telegram-каналов и читаются автоматически по правилам, поэтому возможны ошибки. Всегда открывайте оригинал."),
     "deleted": ("Ma'lumotlaringiz o'chirildi. Qaytadan boshlash: /start", "Ваши данные удалены. Начать заново: /start"),
     "use_buttons": ("Tugmalardan foydalaning yoki /new bosing.", "Используйте кнопки или нажмите /new."),
     "s_title": ("📊 Statistika", "📊 Статистика"), "s_users": ("Jami odamlar", "Всего людей"), "s_active": ("Faol", "Активные"), "s_today": ("bugun", "сегодня"), "s_d": ("kun", "дн."),

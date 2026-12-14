@@ -24,6 +24,7 @@ from .texts import t
 
 log = logging.getLogger("bot")
 PAGE = 5
+ADVERTISE = False  # /reklama for users: switched off for now. True brings back the command and its menu line.
 EXTRAS = {"share": ["nobroker", "nohost", "utilities", "photo", "washer", "wifi", "aircon"], "whole": ["nobroker", "photo", "washer", "wifi", "aircon"]}
 EXTRAS |= {"either": EXTRAS["share"], "hostel": ["utilities", "photo", "wifi", "washer"], "daily": ["nobroker", "photo", "washer", "wifi", "aircon"]}
 BUDGET = {"person": [(700_000, "UZS"), (800_000, "UZS"), (1_000_000, "UZS"), (1_200_000, "UZS"), (1_500_000, "UZS"), (2_000_000, "UZS")],
@@ -86,7 +87,8 @@ class App:
         d.message.register(self.on_admin, Command("admin"), private)
         d.message.register(self.on_stats, Command("stats"), private)
         d.message.register(self.on_users, Command("users"), private)
-        d.message.register(self.on_advertise, Command("reklama"), private)
+        if ADVERTISE:
+            d.message.register(self.on_advertise, Command("reklama"), private)
         d.message.register(self.admin.message, private, self.admin.waiting)
         d.my_chat_member.register(self.admin.member)
         d.message.outer_middleware(self.count_visit)
@@ -274,7 +276,7 @@ class App:
     async def on_text(self, m: Message):
         u = self.db.user(m.from_user.id)
         q, lang, text = u["draft"], u["lang"], (m.text or "")[:100]
-        if u["step"] == "adreq" and m.text:
+        if ADVERTISE and u["step"] == "adreq" and m.text:
             self.db.save(u["id"], step=None)
             self.asked[u["id"]] += 1
             if self.db.get("owner") and self.asked[u["id"]] <= 3:
@@ -508,7 +510,7 @@ class App:
         await self.col.open()
         self.rate = self.db.get("rate", {"v": 12_100})["v"]
         for code, uz, ru in ((None, 0, 0), ("ru", 1, 1)):
-            names = (("new", "Yangi qidiruv", "Новый поиск"), ("find", "Oxirgi qidiruv", "Повторить поиск"), ("stop", "Xabarlarni o'chirish", "Отключить уведомления"), ("lang", "Til / Язык", "Язык / Til"), ("reklama", "Reklama berish", "Разместить рекламу"), ("help", "Yordam", "Помощь"))
+            names = (("new", "Yangi qidiruv", "Новый поиск"), ("find", "Oxirgi qidiruv", "Повторить поиск"), ("stop", "Xabarlarni o'chirish", "Отключить уведомления"), ("lang", "Til / Язык", "Язык / Til"), *((("reklama", "Reklama berish", "Разместить рекламу"),) if ADVERTISE else ()), ("help", "Yordam", "Помощь"))
             await self.bot.set_my_commands([BotCommand(command=n[0], description=n[2 if code else 1]) for n in names], language_code=code)
         self.admin.username = (await self.bot.me()).username
         try:

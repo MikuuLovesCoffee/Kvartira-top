@@ -159,7 +159,15 @@ def test_promoted_ad_stops_when_time_is_over_or_message_deleted(app):
     assert not app.bot.copies
 
 
-def test_advertisers_write_to_the_owner(app):
+def test_reklama_is_switched_off(app):
+    assert app.on_advertise not in [h.callback for h in app.dp.message.handlers]
+    assert "/reklama" not in t("help", "uz") + t("help", "ru")
+    app.db.save(GIRL, step="adreq")                                     # asked before it was switched off
+    assert say(app, GIRL, "Mebel") == [t("use_buttons", "uz")] and not [m for m in app.bot.sent if m.to == ME]
+
+
+def test_advertisers_write_to_the_owner(app, monkeypatch):
+    monkeypatch.setattr("kvr.bot.ADVERTISE", True)
     for _ in range(5):
         say(app, GIRL, "/reklama")
         assert say(app, GIRL, "Mebel <b>") == [t("adreq_ok", "uz")]
