@@ -81,6 +81,7 @@ class Collector:
         self.db = db
         self.read = {}  # link -> hash of its text, so an unchanged post is not read twice
         self.http = None
+        self.pages = 0
         self.gate = asyncio.Semaphore(3)
         self.live_gate = asyncio.Semaphore(10)
         self.live_cache = {}
@@ -95,6 +96,7 @@ class Collector:
                     await asyncio.sleep(int(r.headers.get("Retry-After", "30")))
                 r.raise_for_status()
                 text = await r.text()
+                self.pages += 1
             await asyncio.sleep(0.3)
             return text
 
@@ -141,7 +143,7 @@ class Collector:
             pages -= 1
 
     async def round(self):
-        new, bad = [], 0
+        new, bad, began, cpu, pages = [], 0, time.time(), time.process_time(), self.pages
         for res in await asyncio.gather(*(self.channel(n) for n in SOURCES), return_exceptions=True):
             if isinstance(res, Exception):
                 bad += 1
@@ -152,7 +154,8 @@ class Collector:
         if len(self.read) > 100_000:
             self.read.clear()
         self.db.put("last_round", int(time.time()))
-        log.info("round done: %d new ads, %d active, %d expired, %d channels failed", len(new), len(self.db.ads), old, bad)
+        log.info("round done: %d new ads, %d active, %d expired, %d channels failed, %d pages, %.0f s, %.1f s of processor",
+                 len(new), len(self.db.ads), old, bad, self.pages - pages, time.time() - began, time.process_time() - cpu)
         return new
 
     async def fill(self):
