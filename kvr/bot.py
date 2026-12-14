@@ -196,9 +196,11 @@ class App:
         await m.answer(t("alert_is_off", u["lang"]))
 
     async def on_delete(self, m: Message):
-        lang = self.db.user(m.from_user.id)["lang"]
-        self.db.forget(m.from_user.id)
-        await m.answer(t("deleted", lang), reply_markup=ReplyKeyboardRemove())
+        """Only the owner can delete a person's data."""
+        u = self.db.user(m.from_user.id)
+        if self.db.get("owner") != u["id"]:
+            return await m.answer(t("use_buttons", u["lang"]))
+        await self.admin.delete_ask()
 
     async def on_find(self, m: Message):
         u = self.db.user(m.from_user.id)

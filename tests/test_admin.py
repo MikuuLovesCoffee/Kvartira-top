@@ -229,3 +229,22 @@ def test_blocking_the_bot_is_noticed_at_once(app):
     assert GIRL not in app.admin.audience()
     change("member")
     assert GIRL in app.admin.audience()
+
+
+def test_only_the_owner_can_delete_a_person(app):
+    app.db.touch(GIRL, "2026-12-14", "Lola", "lola_t")
+    ask = lambda uid: asyncio.run(app.on_delete(N(from_user=N(id=uid), text="/delete", answer=lambda *a, **k: asyncio.sleep(0))))
+    ask(GIRL)
+    press(app, GIRL, 0, f"m:delgo:{BOY}")
+    assert app.db.user(GIRL)["name"] == "Lola" and app.db.c.execute("SELECT count(*) FROM users").fetchone()[0] == 3
+    assert "/delete" not in t("help", "uz") + t("help", "ru")
+    ask(ME)
+    say(app, ME, "@nobody_here")
+    assert last(app).text == t("ad_del_none", "uz")
+    say(app, ME, "²")
+    assert last(app).text == t("ad_del_none", "uz")
+    say(app, ME, "@Lola_T")
+    assert "Lola" in last(app).text and app.db.user(GIRL)["name"] == "Lola"      # asks first
+    tap(app, f"m:delgo:{GIRL}")
+    tap(app, f"m:delgo:{ME}")                                                   # the owner cannot delete themselves
+    assert [r[0] for r in app.db.c.execute("SELECT id FROM users ORDER BY id")] == [ME, BOY]

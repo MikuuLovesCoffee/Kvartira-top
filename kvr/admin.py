@@ -60,7 +60,7 @@ class Admin:
     async def menu(self):
         self.step()
         await self.say(t("ad_menu", self.lang()), [self.b("s_title", "stats"), self.b("s_people", "users")], [self.b("ad_links", "links"), self.b("ad_cast", "cast")],
-                       [self.b("ad_promo", "promo"), self.b("ad_channel", "channel")])
+                       [self.b("ad_promo", "promo"), self.b("ad_channel", "channel")], [self.b("ad_del", "del")])
 
     async def button(self, u, what, arg=None, arg2=None):
         self.step()
@@ -68,9 +68,13 @@ class Admin:
             return await self.app.send_stats(u)
         if what == "users":
             return await self.app.send_people(u, 0)
-        page = {"menu": self.menu, "links": self.links, "cast": self.cast_ask, "promo": self.promos, "channel": self.channel}.get(what)
+        page = {"menu": self.menu, "links": self.links, "cast": self.cast_ask, "promo": self.promos, "channel": self.channel, "del": self.delete_ask}.get(what)
         if page:
             return await page()
+        if what == "delgo":
+            if int(arg) != self.owner:
+                self.db.forget(int(arg))
+            return await self.say(t("ad_del_done", self.lang()), [self.b("back", "menu")])
         if what == "newlink":
             self.step("link")
             return await self.say(t("ad_link_ask", self.lang()), [self.b("back", "links")])
@@ -101,6 +105,8 @@ class Admin:
             return await self.say(t("ad_link_ready", lang, src, self.link(src)), [self.b("ad_links", "links")])
         if name == "cast":
             return await self.cast_preview(m)
+        if name == "del":
+            return await self.delete_sure((m.text or "").strip())
         if name == "promo_msg":
             self.step("promo_contact", msg=m.message_id)
             return await self.say(t("ad_promo_contact", lang), [self.b("back", "promo")])
@@ -110,6 +116,19 @@ class Admin:
             self.db.put("promo_draft", {"msg": step["msg"], "contact": m.text[:500]})
             self.step()
             return await self.say(t("ad_promo_who", lang), [self.b("ad_all", "pwho:all"), self.b("girls", "pwho:girls")], [self.b("boys", "pwho:boys"), self.b("family", "pwho:family")])
+
+    # --- delete a person -------------------------------------------------------------------------------------------
+    async def delete_ask(self):
+        self.step("del")
+        await self.say(t("ad_del_ask", self.lang()), [self.b("back", "menu")])
+
+    async def delete_sure(self, who):
+        who = who.removeprefix("https://t.me/").lstrip("@")
+        r = self.db.c.execute("SELECT id, name, username FROM users WHERE id<>? AND (id=? OR lower(username)=lower(?))", (self.owner, int(who) if who.isascii() and who.isdigit() and len(who) < 16 else -1, who)).fetchone()
+        if not r:
+            return await self.say(t("ad_del_none", self.lang()), [self.b("back", "menu")])
+        self.step()
+        await self.say(t("ad_del_sure", self.lang(), html.escape(r["name"] or "-", quote=False), r["id"]), [self.b("ad_del_go", f"delgo:{r['id']}")], [self.b("ad_cancel", "menu")])
 
     # --- 1. tracking links -----------------------------------------------------------------------------------------
     async def links(self):
