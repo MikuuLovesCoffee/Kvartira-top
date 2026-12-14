@@ -82,3 +82,21 @@ def test_owner_controls_the_list(col):
     before = len(app.bot.sent)
     tap(app, "m:src", 2)
     assert len(app.bot.sent) == before
+
+
+def test_restart_in_the_middle_loses_nothing(col):
+    col.pages["second_rent"] = page("second_rent", [AD.format(600 + i) for i in range(5)])
+    col.remember("x", "@new_rent_channel")
+    col.remember("x", "@new_rent_channel @second_rent")
+    look = col.look
+
+    async def stop_at_second(name):
+        if name == "second_rent":
+            raise asyncio.CancelledError
+        return await look(name)
+    col.look = stop_at_second
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(col.discover())
+    assert "new_rent_channel" in col.sources()
+    col.look = look
+    assert asyncio.run(col.discover()) == ["second_rent"]

@@ -133,18 +133,17 @@ class Collector:
         rows = self.db.c.execute("SELECT name FROM candidates WHERE checked<? ORDER BY checked>0, seen DESC LIMIT ?", (int(time.time()) - CHECK_AGAIN, limit)).fetchall()
         found = []
         for r in rows:
-            self.db.c.execute("UPDATE candidates SET checked=? WHERE name=?", (int(time.time()), r["name"]))
-            if r["name"].lower() in known:
-                continue
-            try:
-                _, fresh, ads = await self.look(r["name"])
-            except Exception as e:
-                log.info("candidate not checked: %r", e)
-                continue
-            if ads >= 3 and ads >= 0.4 * fresh:
+            fresh = ads = 0
+            if r["name"].lower() not in known:
+                try:
+                    _, fresh, ads = await self.look(r["name"])
+                except Exception as e:
+                    log.info("candidate not checked: %r", e)
+            if ads >= 3 and ads >= 0.4 * fresh:  # saved at once: a restart in the middle must not lose it
                 found.append(r["name"])
+                self.db.put("sources_extra", self.db.get("sources_extra", []) + [r["name"]])
+            self.db.c.execute("UPDATE candidates SET checked=? WHERE name=?", (int(time.time()), r["name"]))
         if found:
-            self.db.put("sources_extra", self.db.get("sources_extra", []) + found)
             log.info("new channels: %s", ", ".join(found))
         return found
 
