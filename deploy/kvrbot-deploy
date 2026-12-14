@@ -7,7 +7,8 @@ exec 9>"$root/.deploy.lock"; flock -w 120 9
 new="$root/releases/$(date +%Y%m%d-%H%M%S)"
 old=$(readlink -f "$root/current" || true)
 mkdir -p "$new"
-head -c 5000000 | tar -xz --no-same-owner -C "$new"
+trap '[ "$(readlink -f "$root/current")" = "$new" ] || rm -rf "${new:?}"' EXIT
+timeout 60 head -c 5000000 | tar -xz --no-same-owner -C "$new"
 test -f "$new/kvr/__main__.py"
 "$root/venv/bin/pip" install -q --disable-pip-version-check -r "$new/requirements.txt"
 (cd "$new" && "$root/venv/bin/python" -c "import kvr.bot")
