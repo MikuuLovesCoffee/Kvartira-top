@@ -18,6 +18,8 @@ CREATE TABLE IF NOT EXISTS reports(user INTEGER, ad INTEGER, kind TEXT, at INTEG
 CREATE TABLE IF NOT EXISTS activity(user INTEGER, day TEXT, PRIMARY KEY(user, day)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS searches(user INTEGER, at INTEGER, query TEXT, found INTEGER);
 CREATE INDEX IF NOT EXISTS searches_at ON searches(at);
+CREATE TABLE IF NOT EXISTS promos(id INTEGER PRIMARY KEY, msg INTEGER, contact TEXT, who TEXT, until INTEGER, created INTEGER, shows INTEGER DEFAULT 0, taps INTEGER DEFAULT 0, active INTEGER DEFAULT 1);
+CREATE TABLE IF NOT EXISTS posted(ad INTEGER PRIMARY KEY, at INTEGER);
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
 """
 KEEP_DAYS = 16
@@ -33,9 +35,9 @@ class DB:
         self.c.execute("PRAGMA synchronous=NORMAL")
         self.c.executescript(SCHEMA)
         have = {r["name"] for r in self.c.execute("PRAGMA table_info(users)")}
-        for col in ("name", "username"):
+        for col, kind in (("name", "TEXT"), ("username", "TEXT"), ("source", "TEXT"), ("news", "INTEGER DEFAULT 1"), ("blocked", "INTEGER DEFAULT 0")):
             if col not in have:
-                self.c.execute(f"ALTER TABLE users ADD COLUMN {col} TEXT")
+                self.c.execute(f"ALTER TABLE users ADD COLUMN {col} {kind}")
         self.ads = {}
         for row in self.c.execute("SELECT * FROM ads WHERE gone=0"):
             self._cache(row)
@@ -83,6 +85,7 @@ class DB:
         self.c.execute("DELETE FROM ads WHERE last_seen<?", (old,))
         self.c.execute("DELETE FROM seen WHERE ad NOT IN (SELECT id FROM ads)")
         self.c.execute("DELETE FROM reports WHERE at<?", (old,))
+        self.c.execute("DELETE FROM posted WHERE at<?", (old,))
         self.c.execute("DELETE FROM searches WHERE at<?", (int(time.time()) - STATS_DAYS * 86400,))
         self.c.execute("DELETE FROM activity WHERE day<date('now', ?)", (f"-{STATS_DAYS} days",))
         return len(ids)
@@ -120,6 +123,11 @@ class DB:
         if name:
             self.user(uid)
             self.name(uid, name, username)
+            self.c.execute("UPDATE users SET blocked=0 WHERE id=? AND blocked=1", (uid,))
+
+    def came_from(self, uid, source):
+        """Only a person who has just appeared gets a source: the first link wins."""
+        self.c.execute("UPDATE users SET source=? WHERE id=? AND source IS NULL AND query IS NULL AND created>?", (source, uid, int(time.time()) - 300))
 
     def name(self, uid, name, username):
         self.c.execute("UPDATE users SET name=?, username=? WHERE id=? AND (name IS NOT ? OR username IS NOT ?)", (name, username, uid, name, username))
@@ -144,7 +152,7 @@ class DB:
         self.c.execute("INSERT OR IGNORE INTO seen VALUES(?,?)", (uid, ad))
 
     def alert_users(self):
-        return [r["id"] for r in self.c.execute("SELECT id FROM users WHERE alerts=1 AND query IS NOT NULL")]
+        return [r["id"] for r in self.c.execute("SELECT id FROM users WHERE alerts=1 AND blocked=0 AND query IS NOT NULL")]
 
     # --- small values ----------------------------------------------------------------------------------------------
     def get(self, key, default=None):
