@@ -1,0 +1,24 @@
+[Unit]
+Description=Kvartira Top Telegram bot
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=kvrbot
+Group=kvrbot
+WorkingDirectory=/opt/kvrbot/current
+EnvironmentFile=/etc/kvrbot.env
+Environment=DB_PATH=/var/lib/kvrbot/kvr.db PYTHONUNBUFFERED=1
+ExecStart=/opt/kvrbot/venv/bin/python -m kvr
+Restart=always
+RestartSec=5
+MemoryMax=600M
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/kvrbot
+
+[Install]
+WantedBy=multi-user.target
