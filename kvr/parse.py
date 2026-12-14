@@ -92,7 +92,7 @@ def money(t: str, low=300_000, usd_low=40):
 
 
 _PRICE_LABEL = re.compile(r"narh\w*|tsen[ai]\w*|st[oa]im[oa]st|price|\bnarhi|oyiga|\b[oa]ylik")
-_NOT_RENT = re.compile(r"(d[ei]p[oa]z[ie]t|dip[oa]zit|garov|zal[oa]g|pr[ei]d[oa]plat\w*|k[oa]m+[uo]n\w*|svet|makl\w*|haki|riel\w*)(?:(?!narh|tsen)[^\n\d]){0,14}\$?[\d., ]{2,12}(\$|ming|mln|som|sum|000|k\b|%)?")
+_NOT_RENT = re.compile(r"(d[ei]p[oa]z[ie]t|dip[oa]zit|garov|zal[oa]g|pr[ei]d[oa]plat\w*|k[oa]m+[uo]n\w*|svet|makl(?!\w*s[ie]z)\w*|haki|riel\w*)(?:(?!narh|tsen)[^\n\d]){0,14}\$?[\d., ]{2,12}(\$|ming|mln|som|sum|000|k\b|%)?")
 
 
 def price(t: str, share: bool, daily: bool):
@@ -188,13 +188,15 @@ def split(text: str):
 
 def parse(text: str):
     """dict for a rental offer in or around Tashkent, or None when the post is something else."""
-    text = clean(text)
+    text = re.split(r"\n[^\w\n]*(?:Xavfsizlik eslatmasi|Важно:|Подать · Жалоба)", clean(text))[0].strip()
     if not 25 <= len(text) <= 4000:
         return None
     t = norm(text)
     if NOT_HOME.search(t) or CLOSED.search(t) or not HOME.search(t):
         return None
     if SALE.search(t) and not re.search(r"ijaraga beri|arenda|sda[yeo]|oyiga", t):
+        return None
+    if re.search(r"(?<!\d)[1-9]\d{1,2}[ .,]?[05]00 ?(?:\$|dol|y\.? ?e\b)", t):  # 63 000 $ is a sale, whatever it says
         return None
     if SEEK.search(t) and not OFFER.search(re.sub(r"narhi[^\n]*", "", t)):
         return None
@@ -206,7 +208,7 @@ def parse(text: str):
     if not districts and not points:
         return None
 
-    daily = bool(DAILY.search(t)) and not MONTHLY.search(t)
+    daily = bool(DAILY.search(re.sub(r"kunlik(ka|iga)? h?am", " ", t))) and not MONTHLY.search(t)
     share = bool(SHARE.search(t))
     p = price(t, share, daily)
     uzs = p and (p[0] * 12_000 if p[1] == "USD" else p[0])

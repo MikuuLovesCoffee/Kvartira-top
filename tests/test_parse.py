@@ -18,6 +18,8 @@ ADS = [
     ("Novza metro yaqinida kunlik kvartira, sutkasiga 250 ming, 2 xonali", dict(kind="daily", price=250_000, rooms=2, points=["novza"]), {}),
     ("Qiz bolalarga sheriklikka joy bor Chorsu metro 850 ming", dict(kind="share", who=["girls"], price=850_000, points=["chorsu"], districts=["shayxontohur"]), {}),
     ("Аренда 3-комнатная квартира Мирабадский район метро Ойбек Цена: 900 у.е. По всем вопросам пишите", dict(kind="whole", who=[], price=900, cur="USD", points=["oybek"]), {}),
+    ("Chilonzor 9, qizlarga sheriklikka kvartira, maklersiz. 1 000 000 som!", dict(kind="share", price=1_000_000), dict(nobroker=True)),
+    ("Yunusobod 11 kvartal qizlarga sheriklikka kvartira bor, narxi 100$, kunlik ham bor", dict(kind="share", price=100), {}),
     ("Sheriklikka 1 ta qiz kerak, Olmazor tumani, Beruniy metro, narxi 1 mln 200 ming", dict(kind="share", price=1_200_000, need=1), {}),
 ]
 
@@ -25,6 +27,7 @@ NOT_ADS = [
     "Chilonzordan 2 xonali kvartira kerak oilaga 400$ gacha",
     "#IZLAYAPMAN kvartira kerak Chilonzor maksimal budjet 300 USD",
     "Kvartira sotiladi Chilonzor 3/4/9 narxi 65000$",
+    "Чилонзор 6 квартал 1/3/4 евро мебел Нархи 63000 доллар квартира",
     "СДАЁТСЯ ОФИС В АРЕНДУ Чиланзар 65 м² 800$",
     "E'lon yopilgan. Kvartira ijaraga beriladi. Chilonzor 900 ming qizlarga",
     "Фаргона Шахар 2 хона 350$ ижарага берилади квартира",
