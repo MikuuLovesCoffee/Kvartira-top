@@ -75,3 +75,44 @@ def test_location_is_not_kept_and_delete_removes_everything(app):
     assert stats.report(app.db, RATE, "ru")
     app.db.forget(9)
     assert not app.db.c.execute("SELECT * FROM searches").fetchall() and not app.db.c.execute("SELECT * FROM activity").fetchall()
+
+
+def test_people_list_is_for_the_owner_only(app):
+    async def get_chat(uid):
+        if uid == 41:
+            raise RuntimeError("chat not found")
+        return N(full_name="Old User", username=None)
+    app.bot.get_chat = get_chat
+    day = stats.today().isoformat()
+    app.db.touch(7, day, "Ali <b>&", "ali_test")
+    app.db.touch(8, day, "Noname", None)
+    app.db.user(40)
+    app.db.user(41)
+    assert say(app, 7, "/users", app.on_users) == [t("use_buttons", "uz")]
+    press(app, 7, 0, "u:0")
+    assert not app.bot.sent
+    say(app, 1, f"/admin {CODE}", app.on_admin)
+    say(app, 1, "/users", app.on_users)
+    text = app.bot.sent[-1].text
+    assert 'href="https://t.me/ali_test">Ali &lt;b&gt;&amp;</a> @ali_test' in text and 'href="tg://user?id=8">Noname' in text
+    assert "Old User" in text and "tg://user?id=41" in text and "id=1\"" not in text
+    for uid in range(100, 130):
+        app.db.touch(uid, day, "X" * 64, "u" * 32)
+    press(app, 1, 0, "u:0")
+    assert [b.callback_data for b in app.bot.sent[-1].kb[0]] == ["u:20"] and len(app.bot.sent[-1].text) <= 4096
+    press(app, 1, 0, "u:20")
+    assert [b.callback_data for b in app.bot.sent[-1].kb[0]] == ["u:0"]
+    app.db.forget(7)
+    assert "ali_test" not in str([tuple(r) for r in app.db.people(1, 0, 99)])
+
+
+def test_old_database_gets_the_new_columns(tmp_path):
+    import sqlite3
+    c = sqlite3.connect(tmp_path / "old.db")
+    c.execute("CREATE TABLE users(id INTEGER PRIMARY KEY, lang TEXT DEFAULT 'uz', step TEXT, msg INTEGER, draft TEXT DEFAULT '{}', query TEXT, alerts INTEGER DEFAULT 0, alert_from INTEGER DEFAULT 0, created INTEGER)")
+    c.execute("INSERT INTO users(id, created) VALUES(5, 1)")
+    c.commit()
+    c.close()
+    db = DB(str(tmp_path / "old.db"))
+    db.touch(5, "2026-12-14", "Ali", None)
+    assert db.user(5)["name"] == "Ali"
