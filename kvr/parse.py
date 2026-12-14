@@ -29,7 +29,9 @@ CLOSED = re.compile(r"el[oa]n yopil|t[oa]pshirildi|band b[ou]ldi|joy t[ou]ldi|ak
 
 DAILY = re.compile(r"kunlik|kuniga|sut[oa]?ch?k|p[oa]s[ou]t|s[oa]atlik|s[oa]at(ga|iga)|krat?k[oa]sroch")
 MONTHLY = re.compile(r"[oa]ylik|[oa]yiga|\b[oa]y\b|uzok mud|dolgosr|v mesya")
-HOSTEL = re.compile(r"h[oa]stel|y[oa]t[oa]kh[oa]na|obshe?jit|obshag")
+HOSTEL = re.compile(r"h[oa]stel|obshe?jit|obshag")
+DORM = re.compile(r"y[oa]t[oa]kh[oa]na")                        # "yotoqxona" is a dormitory, but also just a bedroom
+ONE_ROOM = re.compile(r"\bsp[ao]l\w*|\bzal(ga|da|ni)?\b")  # price of one room, not of the flat
 SHARE = re.compile(
     r"sherik|podsel|nechi kishi kerak|(kishi|[oa]dam)(si)? ?(b[oa]shi|uchun narh)|har bir|s cheloveka|s kajd|"
     r"\b(ki+z|bola|yigit|ogil|talaba|student|sherik)\w*( b[oa]la\w*| ayol\w*)? ?(uchun )?(\d\S* ?(ta|nafar)? )?(kerak|kere|kk|joy)\b|\d ?(ta|nafar|kishi\w*)? ?joy|joy b[oa]r|k[oa]yk[oa]|kr[oa]vat joy|koyka")
@@ -174,11 +176,17 @@ def split(text: str):
         if len(s) >= 5 and not re.search(r"[^\W_]", s):
             blocks.append(cur)
             cur = []
+        elif re.fullmatch(r"📍 ?#\w+", s):  # district heading inside a digest
+            blocks.append(cur)
+            cur = []
+        elif re.match(r"\d{1,3}[.)] ?\W*(№|#)", s):  # "12. 🔑 №2390 · #Yunusobod": next flat of a digest
+            blocks.append(cur)
+            cur = [line]
         else:
             cur.append(line)
     blocks.append(cur)
     parts = ["\n".join(b).strip() for b in blocks]
-    good = [p for p in parts if len(p) > 50 and money(PHONE.sub(" ", norm(p))) and HOME.search(norm(p))]
+    good = [p for p in parts if len(p) > 35 and money(PHONE.sub(" ", norm(p))) and HOME.search(norm(p))]
     if len(good) > 1:
         return good
     paras = [p.strip() for p in re.split(r"\n\s*\n", text)]
@@ -208,6 +216,8 @@ def parse(text: str):
     if not districts and not points:
         return None
 
+    if sum(rx.search(t) is not None for rx in places._D.values()) >= 4 and not HOSTEL.search(t):  # "we have flats everywhere" advert
+        return None
     daily = bool(DAILY.search(re.sub(r"kunlik(ka|iga)? h?am", " ", t))) and not MONTHLY.search(t)
     share = bool(SHARE.search(t))
     p = price(t, share, daily)
@@ -216,11 +226,11 @@ def parse(text: str):
         return None
     if uzs and uzs > 60_000_000:
         return None
-    if HOSTEL.search(t):
+    if HOSTEL.search(t) or DORM.search(t) and not re.search(r"kvart|\bkv\b|h[oa]nali", t):
         kind = "hostel"
     elif daily:
         kind = "daily"
-    elif uzs and (uzs < 1_800_000 or uzs < 4_200_000 and re.search(r"sherik|podsel", t)):
+    elif uzs and (uzs < 1_800_000 or uzs < 4_200_000 and (re.search(r"sherik|podsel", t) or uzs < 3_000_000 and ONE_ROOM.search(t))):
         kind = "share"
     elif uzs and uzs >= 2_600_000:
         kind = "whole"
@@ -243,6 +253,9 @@ def parse(text: str):
         "need": free_places(t), "districts": districts, "points": points, "flags": flags, "phones": phones(text)[:3],
         "users": [u for u in USER.findall(text) if not u.lower().endswith("bot")][:2], "text": text,
     }
+
+
+VERSION = 2  # raise after changing the rules: stored ads are then read again at start
 
 
 def keys(ad: dict):

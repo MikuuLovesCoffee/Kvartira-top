@@ -15,6 +15,8 @@ ADS = [
      dict(kind="whole", who=["family"], price=700, cur="USD", rooms=2, phones=["900000001"]), dict(deposit=True, fee=50, broker=True)),
     ("Чилонзор 23 квартал 1/2/4 ОИЛАГА КИЗЛАРГА БОЛЛАРГА 400$ маклер 50%", dict(kind="whole", who=["boys", "family", "girls"], price=400, rooms=1), {}),
     ("Yunusobod 10 kvartal, xona 3, max 6 bola turadi, 2 taga joy bor, kamunalka ichida, narxi 900", dict(kind="share", who=["boys"], price=900_000, need=2), dict(utilities=True)),
+    ("Mirzo Ulug'bek tumani, Hamid Olimjon metro yonida qizlarga 4 xona kvartira. Narxi: 150$ spalne, zal 125$", dict(kind="share", price=150), {}),
+    ("Sergeli tumani 1 xonali kvartira ijaraga, zal/yotoqxona va oshxona, narxi 450$", dict(kind="whole", price=450), {}),
     ("Novza metro yaqinida kunlik kvartira, sutkasiga 250 ming, 2 xonali", dict(kind="daily", price=250_000, rooms=2, points=["novza"]), {}),
     ("Qiz bolalarga sheriklikka joy bor Chorsu metro 850 ming", dict(kind="share", who=["girls"], price=850_000, points=["chorsu"], districts=["shayxontohur"]), {}),
     ("Аренда 3-комнатная квартира Мирабадский район метро Ойбек Цена: 900 у.е. По всем вопросам пишите", dict(kind="whole", who=[], price=900, cur="USD", points=["oybek"]), {}),
@@ -33,6 +35,7 @@ NOT_ADS = [
     "Фаргона Шахар 2 хона 350$ ижарага берилади квартира",
     "Ishchilar kerak 20 yoshdan yuqori qizlar uchun Chilonzor 5 mln",
     "Salom",
+    "ARENDA Chilonzorda 400$ dan, Yakkasaroyda 450$, Mirobodda 450$, Sergelida 350$, Yunusobodda 400$ kvartira bor",
 ]
 
 
@@ -71,3 +74,9 @@ def test_long_divider_lines_are_fast():
     start = time.time()
     parse("Chilonzor kvartira " + "— " * 1500 + "1 " * 400)
     assert time.time() - start < 1
+
+
+def test_numbered_digest_is_cut():
+    text = "ENG SO'NGGI E'LONLAR\n1. 🔑 №2390 · #Yunusobod (Chinobod)\n🚪 3/1/4 · 💰 500 $ · 👥 Oila, Qizlar\n2. 🔑 №2391 · #Chilonzor (Farhod)\n🚪 2/1/4 · 💰 400 $ · 👥 Oila"
+    ads = [parse(p) for p in split(text)]
+    assert [(a["districts"], a["price"], a["rooms"]) for a in ads if a] == [(["yunusobod"], 500, 3), (["chilonzor"], 400, 2)]
