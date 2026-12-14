@@ -73,8 +73,8 @@ T = {
     "thanks": ("Rahmat, belgilab qo'ydim.", "Спасибо, отметил."), "stale": ("Bu eski tugma. /new bosing.", "Это старая кнопка. Нажмите /new."), "wait": ("Biroz kuting…", "Секунду…"),
     "safety": ("⚠️ Uyni ko'rmasdan oldindan pul yubormang. E'lon turgani joy hali bo'sh degani emas, qo'ng'iroq qilib so'rang.", "⚠️ Не переводите деньги, пока не увидели жильё. Если объявление висит, это ещё не значит, что место свободно: позвоните и уточните."),
     "help": (
-        "/new – yangi qidiruv\n/find – oxirgi qidiruvni takrorlash\n/stop – yangi e'lon xabarlarini o'chirish\n/lang – til\n/delete – ma'lumotlarimni o'chirish\n\nE'lonlar ochiq Telegram kanallaridan olinadi va qoidalar bilan avtomatik o'qiladi, shuning uchun xato bo'lishi mumkin. Asl e'lonni doim ochib ko'ring.\n\nMen Telegram ID, til, qidiruv shartlaringiz va botdan foydalangan kunlaringizni (statistika uchun, 90 kun) saqlayman.",
-        "/new – новый поиск\n/find – повторить последний поиск\n/stop – отключить новые объявления\n/lang – язык\n/delete – удалить мои данные\n\nОбъявления берутся из открытых Telegram-каналов и читаются автоматически по правилам, поэтому возможны ошибки. Всегда открывайте оригинал.\n\nЯ храню ваш Telegram ID, язык, условия поиска и дни, когда вы пользовались ботом (для статистики, 90 дней)."),
+        "/new – yangi qidiruv\n/find – oxirgi qidiruvni takrorlash\n/stop – yangi e'lon xabarlarini o'chirish\n/lang – til\n/delete – ma'lumotlarimni o'chirish\n\nE'lonlar ochiq Telegram kanallaridan olinadi va qoidalar bilan avtomatik o'qiladi, shuning uchun xato bo'lishi mumkin. Asl e'lonni doim ochib ko'ring.\n\nMen Telegram ID, ism va username, til, qidiruv shartlaringiz va botdan foydalangan kunlaringizni (statistika uchun, 90 kun) saqlayman. Bot egasi foydalanuvchilar ro'yxatini ko'ra oladi.",
+        "/new – новый поиск\n/find – повторить последний поиск\n/stop – отключить новые объявления\n/lang – язык\n/delete – удалить мои данные\n\nОбъявления берутся из открытых Telegram-каналов и читаются автоматически по правилам, поэтому возможны ошибки. Всегда открывайте оригинал.\n\nЯ храню ваш Telegram ID, имя и username, язык, условия поиска и дни, когда вы пользовались ботом (для статистики, 90 дней). Владелец бота видит список пользователей."),
     "deleted": ("Ma'lumotlaringiz o'chirildi. Qaytadan boshlash: /start", "Ваши данные удалены. Начать заново: /start"),
     "use_buttons": ("Tugmalardan foydalaning yoki /new bosing.", "Используйте кнопки или нажмите /new."),
     "s_title": ("📊 Statistika", "📊 Статистика"), "s_users": ("Jami odamlar", "Всего людей"), "s_active": ("Faol", "Активные"), "s_today": ("bugun", "сегодня"), "s_d": ("kun", "дн."),
@@ -82,7 +82,9 @@ T = {
     "s_empty": ("topilmadi", "без результата"), "s_budget": ("O'rtacha byudjet (kishi boshiga)", "Средний бюджет (с человека)"), "s_ads": ("Faol e'lonlar", "Активные объявления"), "s_new24": ("24 soatda yangi", "новых за 24 часа"),
     "s_round": ("Oxirgi yangilanish: {0} daqiqa oldin", "Последнее обновление: {0} мин. назад"), "s_reports": ("«Band» / «Noto'g'ri» belgilari", "Отметки «занято» / «ошибка»"), "s_refresh": ("🔄 Yangilash", "🔄 Обновить"),
     "s_bot": ("Bot sarflayapti", "Бот использует"), "s_server": ("Serverda bo'sh", "Свободно на сервере"),
-    "s_owner": ("✅ Siz bot egasisiz. Statistika: /stats", "✅ Вы владелец бота. Статистика: /stats"),
+    "s_people": ("👤 Foydalanuvchilar", "👤 Пользователи"), "s_nobody": ("Hali hech kim yo'q.", "Пока никого нет."),
+    "s_people_note": ("Sana – oxirgi kirgan kuni, 🔎 – qidiruvlar soni, 🔔 – xabar yoqqan.", "Дата – последний визит, 🔎 – число поисков, 🔔 – включены уведомления."),
+    "s_owner": ("✅ Siz bot egasisiz. Statistika: /stats, foydalanuvchilar: /users", "✅ Вы владелец бота. Статистика: /stats, пользователи: /users"),
     "mln": ("mln", "млн"), "ming": ("ming", "тыс"), "som": ("so'm", "сум"),
 }
 

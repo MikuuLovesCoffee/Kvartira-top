@@ -14,6 +14,7 @@ from .texts import t
 
 DAY = 86400
 STARTED = time.time()
+PEOPLE = 20  # names on one page
 
 
 def today():
@@ -84,3 +85,17 @@ def report(db, rate, lang, owner=0):
               f"🔄 {t('s_round', lang, age)}", f"❌ {t('s_reports', lang)}: {reports.get('taken', 0)} / {reports.get('wrong', 0)}"]
     lines += server(lang)
     return "\n".join(lines)
+
+
+def people(rows, offset, lang):
+    """Names that open the Telegram profile."""
+    if not rows:
+        return t("s_nobody", lang)
+    out = [f"<b>{t('s_people', lang)}</b>", ""]
+    for n, r in enumerate(rows, offset + 1):
+        link = f"https://t.me/{r['username']}" if r["username"] else f"tg://user?id={r['id']}"
+        name = html.escape(r["name"] or str(r["id"]), quote=False)
+        at = f" @{r['username']}" if r["username"] else ""
+        day = datetime.fromisoformat(r["last"]).date() if r["last"] else datetime.fromtimestamp(r["created"], TASHKENT).date()
+        out.append(f"{n}. <a href=\"{link}\">{name}</a>{at} · {day:%d.%m} · 🔎 {r['searches']}{' · 🔔' if r['alerts'] else ''}")
+    return "\n".join(out + ["", t("s_people_note", lang)])

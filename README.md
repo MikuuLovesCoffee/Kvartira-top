@@ -29,4 +29,4 @@ Use a second test bot: one token cannot run in two places at once.
 
 ## Statistics
 
-Put a long random `ADMIN_CODE=...` in `/etc/kvrbot.env` and restart the bot. The first person who sends `/admin CODE` to the bot becomes the owner; after that `/stats` works only for them.
+Put a long random `ADMIN_CODE=...` in `/etc/kvrbot.env` and restart the bot. The first person who sends `/admin CODE` to the bot becomes the owner; after that `/stats` (numbers) and `/users` (people with profile links) work only for them.

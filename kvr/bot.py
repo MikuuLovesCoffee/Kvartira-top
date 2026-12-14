@@ -82,6 +82,7 @@ class App:
         d.message.register(self.on_delete, Command("delete"), private)
         d.message.register(self.on_admin, Command("admin"), private)
         d.message.register(self.on_stats, Command("stats"), private)
+        d.message.register(self.on_users, Command("users"), private)
         d.message.outer_middleware(self.count_visit)
         d.callback_query.outer_middleware(self.count_visit)
         d.message.register(self.on_location, F.location, private)
@@ -91,7 +92,8 @@ class App:
     async def count_visit(self, handler, event, data):
         chat = event.chat if isinstance(event, Message) else event.message and event.message.chat
         if event.from_user and chat and chat.type == "private":
-            self.db.touch(event.from_user.id, stats.today().isoformat())
+            who = event.from_user
+            self.db.touch(who.id, stats.today().isoformat(), who.full_name[:64], who.username)
         return await handler(event, data)
 
     # --- one question ----------------------------------------------------------------------------------------------
@@ -210,8 +212,32 @@ class App:
         await self.send_stats(u)
 
     async def send_stats(self, u):
-        kb = InlineKeyboardMarkup(inline_keyboard=[[B(text=t("s_refresh", u["lang"]), callback_data="s:stats")]])
+        kb = InlineKeyboardMarkup(inline_keyboard=[[B(text=t("s_refresh", u["lang"]), callback_data="s:stats"), B(text=t("s_people", u["lang"]), callback_data="u:0")]])
         await self.bot.send_message(u["id"], stats.report(self.db, self.rate, u["lang"], u["id"]), reply_markup=kb)
+
+    async def on_users(self, m: Message):
+        u = self.db.user(m.from_user.id)
+        if self.db.get("owner") != u["id"]:
+            return await m.answer(t("use_buttons", u["lang"]))
+        await self.send_people(u, 0)
+
+    async def send_people(self, u, offset):
+        rows = self.db.people(u["id"], offset, stats.PEOPLE + 1)
+        for r in rows[:stats.PEOPLE]:
+            if not r["name"]:  # came before names were saved: ask Telegram once
+                try:
+                    chat = await self.bot.get_chat(r["id"])
+                    self.db.name(r["id"], (chat.full_name or "-")[:64], chat.username)
+                except Exception:
+                    log.info("no profile for one user")
+        rows = self.db.people(u["id"], offset, stats.PEOPLE + 1)
+        nav = []
+        if offset:
+            nav.append(B(text="⬅️", callback_data=f"u:{max(0, offset - stats.PEOPLE)}"))
+        if len(rows) > stats.PEOPLE:
+            nav.append(B(text="➡️", callback_data=f"u:{offset + stats.PEOPLE}"))
+        await self.bot.send_message(u["id"], stats.people(rows[:stats.PEOPLE], offset, u["lang"]), reply_markup=InlineKeyboardMarkup(inline_keyboard=[nav]) if nav else None,
+                                    link_preview_options=LinkPreviewOptions(is_disabled=True))
 
     # --- typed answers ---------------------------------------------------------------------------------------------
     async def on_location(self, m: Message):
@@ -251,6 +277,9 @@ class App:
         if what == "r":  # taken / wrong on a card
             self.db.report(uid, int(rest[1]), rest[0])
             return await c.answer(t("thanks", lang))
+        if what == "u":
+            await c.answer()
+            return await self.send_people(u, int(rest[0])) if self.db.get("owner") == uid else None
         if what == "l":
             self.db.save(uid, lang=rest[0])
             await c.answer()
