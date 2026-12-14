@@ -10,10 +10,11 @@ from aiogram import Bot, Dispatcher, F
 from aiogram.client.default import DefaultBotProperties
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter
 from aiogram.filters import Command, CommandStart
-from aiogram.types import (BotCommand, CallbackQuery, InlineKeyboardButton as B, InlineKeyboardMarkup, KeyboardButton, LinkPreviewOptions,
+from aiogram.types import (BotCommand, BotCommandScopeChat, CallbackQuery, InlineKeyboardButton as B, InlineKeyboardMarkup, KeyboardButton, LinkPreviewOptions,
                            Message, ReplyKeyboardMarkup, ReplyKeyboardRemove)
 
 from . import cards, places, stats
+from .admin import NAME, Admin
 from .collect import EVERY, Collector, reread
 from .db import DB
 from .match import fits, relaxed, search
@@ -71,6 +72,8 @@ class App:
         self.bot, self.db, self.col, self.dp = bot, db, collector, Dispatcher()
         self.busy = defaultdict(asyncio.Lock)
         self.rate = 12_100
+        self.admin = Admin(self)
+        self.asked = defaultdict(int)  # advertising requests per person, so nobody floods the owner
         d = self.dp
         private = F.chat.type == "private"
         d.message.register(self.on_start, CommandStart(), private)
@@ -83,6 +86,9 @@ class App:
         d.message.register(self.on_admin, Command("admin"), private)
         d.message.register(self.on_stats, Command("stats"), private)
         d.message.register(self.on_users, Command("users"), private)
+        d.message.register(self.on_advertise, Command("reklama"), private)
+        d.message.register(self.admin.message, private, self.admin.waiting)
+        d.my_chat_member.register(self.admin.member)
         d.message.outer_middleware(self.count_visit)
         d.callback_query.outer_middleware(self.count_visit)
         d.message.register(self.on_location, F.location, private)
@@ -168,6 +174,9 @@ class App:
 
     async def on_start(self, m: Message):
         u = self.db.user(m.from_user.id)
+        source = m.text.partition(" ")[2].strip() if m.text.startswith("/start") else ""
+        if NAME.fullmatch(source):
+            self.db.came_from(u["id"], source)
         if m.text.startswith("/start") and not u["query"]:
             return await self.ask_lang(u["id"])
         await self.show(u["id"], "kind", new=True, draft={})
@@ -181,7 +190,7 @@ class App:
 
     async def on_stop(self, m: Message):
         u = self.db.user(m.from_user.id)
-        self.db.save(u["id"], alerts=0)
+        self.db.save(u["id"], alerts=0, news=0)
         await m.answer(t("alert_is_off", u["lang"]))
 
     async def on_delete(self, m: Message):
@@ -198,12 +207,26 @@ class App:
     async def on_admin(self, m: Message):
         """/admin CODE, once: whoever knows the code from the server becomes the owner. Later uses need the same code."""
         u, code = self.db.user(m.from_user.id), os.environ.get("ADMIN_CODE", "")
+        if self.db.get("owner") == u["id"]:
+            return await self.admin.menu()
         given = m.text.partition(" ")[2].strip()
         if len(code) < 16 or not hmac.compare_digest(given.encode(), code.encode()) or self.db.get("owner") not in (None, u["id"]):
             return await m.answer(t("use_buttons", u["lang"]))
         self.db.put("owner", u["id"])
+        await self.owner_commands()
         await m.answer(t("s_owner", u["lang"]))
-        await self.send_stats(u)
+        await self.admin.menu()
+
+    async def owner_commands(self):
+        owner = self.db.get("owner")
+        if owner:
+            names = [("new", "Yangi qidiruv"), ("admin", "⚙️ Boshqaruv"), ("stats", "📊 Statistika"), ("users", "👤 Foydalanuvchilar"), ("find", "Oxirgi qidiruv"), ("lang", "Til / Язык"), ("help", "Yordam")]
+            await self.bot.set_my_commands([BotCommand(command=c, description=d) for c, d in names], scope=BotCommandScopeChat(chat_id=owner))
+
+    async def on_advertise(self, m: Message):
+        u = self.db.user(m.from_user.id)
+        self.db.save(u["id"], step="adreq")
+        await m.answer(t("adreq", u["lang"]))
 
     async def on_stats(self, m: Message):
         u = self.db.user(m.from_user.id)
@@ -251,6 +274,12 @@ class App:
     async def on_text(self, m: Message):
         u = self.db.user(m.from_user.id)
         q, lang, text = u["draft"], u["lang"], (m.text or "")[:100]
+        if u["step"] == "adreq" and m.text:
+            self.db.save(u["id"], step=None)
+            self.asked[u["id"]] += 1
+            if self.db.get("owner") and self.asked[u["id"]] <= 3:
+                await self.admin.ad_request(m.from_user, m.text)
+            return await m.answer(t("adreq_ok", lang))
         if u["step"] in ("place", "district", "metro", "uni", "loc"):
             districts, points = places.find(norm(text))
             named = [d for d in districts if places._D[d].search(norm(text))]
@@ -277,6 +306,15 @@ class App:
         if what == "r":  # taken / wrong on a card
             self.db.report(uid, int(rest[1]), rest[0])
             return await c.answer(t("thanks", lang))
+        if what == "m":  # the owner's menu
+            await c.answer()
+            return await self.admin.button(u, *rest) if self.db.get("owner") == uid else None
+        if what == "p":
+            await c.answer()
+            return await self.admin.promo_tap(uid, int(rest[0]), lang)
+        if what == "w":
+            self.db.save(uid, news=0)
+            return await c.answer(t("news_is_off", lang), show_alert=True)
         if what == "u":
             await c.answer()
             return await self.send_people(u, int(rest[0])) if self.db.get("owner") == uid else None
@@ -414,6 +452,8 @@ class App:
             for ad in page:
                 await self.send_card(uid, ad, q, lang)
                 await asyncio.sleep(0.05)
+            if fresh:
+                await self.admin.promo_show(uid, q["who"], lang)
             left = len([a for a in found if a["id"] in self.db.ads]) - len(page)
             kb = [[B(text=t("more", lang), callback_data="s:more")]] if left > 0 else []
             await self.bot.send_message(uid, t("shown", lang, left) if left > 0 else t("shown_all", lang), reply_markup=self.tail(u, kb))
@@ -421,6 +461,7 @@ class App:
     def tail(self, u, kb):
         lang = u["lang"]
         kb.append([B(text=t("alert_off" if u["alerts"] else "alert_on", lang), callback_data="s:off" if u["alerts"] else "s:on")])
+        kb.append([B(text=t("share_btn", lang), url=self.admin.share_url(lang))])
         kb.append([B(text=t("edit", lang), callback_data="s:edit"), B(text=t("restart", lang), callback_data="s:new")])
         return InlineKeyboardMarkup(inline_keyboard=kb)
 
@@ -457,6 +498,7 @@ class App:
                 self.rate = await self.col.rate()
                 await self.col.round()
                 await self.alerts()
+                await self.admin.channel_tick()
                 await self.col.fill()
             except Exception:
                 log.exception("background round failed")
@@ -466,11 +508,17 @@ class App:
         await self.col.open()
         self.rate = self.db.get("rate", {"v": 12_100})["v"]
         for code, uz, ru in ((None, 0, 0), ("ru", 1, 1)):
-            names = (("new", "Yangi qidiruv", "Новый поиск"), ("find", "Oxirgi qidiruv", "Повторить поиск"), ("stop", "Xabarlarni o'chirish", "Отключить уведомления"), ("lang", "Til / Язык", "Язык / Til"), ("help", "Yordam", "Помощь"))
+            names = (("new", "Yangi qidiruv", "Новый поиск"), ("find", "Oxirgi qidiruv", "Повторить поиск"), ("stop", "Xabarlarni o'chirish", "Отключить уведомления"), ("lang", "Til / Язык", "Язык / Til"), ("reklama", "Reklama berish", "Разместить рекламу"), ("help", "Yordam", "Помощь"))
             await self.bot.set_my_commands([BotCommand(command=n[0], description=n[2 if code else 1]) for n in names], language_code=code)
+        self.admin.username = (await self.bot.me()).username
+        try:
+            await self.owner_commands()
+        except TelegramBadRequest:
+            log.warning("owner menu not set")
+        self.admin.resume()
         task = asyncio.create_task(self.background())
         try:
-            await self.dp.start_polling(self.bot, allowed_updates=["message", "callback_query"])
+            await self.dp.start_polling(self.bot, allowed_updates=["message", "callback_query", "my_chat_member"])
         finally:
             task.cancel()
             await self.col.http.close()
