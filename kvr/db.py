@@ -32,6 +32,10 @@ class DB:
         self.c.execute("PRAGMA journal_mode=WAL")
         self.c.execute("PRAGMA synchronous=NORMAL")
         self.c.executescript(SCHEMA)
+        have = {r["name"] for r in self.c.execute("PRAGMA table_info(users)")}
+        for col in ("name", "username"):
+            if col not in have:
+                self.c.execute(f"ALTER TABLE users ADD COLUMN {col} TEXT")
         self.ads = {}
         for row in self.c.execute("SELECT * FROM ads WHERE gone=0"):
             self._cache(row)
@@ -111,8 +115,20 @@ class DB:
                     "DELETE FROM activity WHERE user=?", "DELETE FROM searches WHERE user=?"):
             self.c.execute(sql, (uid,))
 
-    def touch(self, uid, day):
+    def touch(self, uid, day, name=None, username=None):
         self.c.execute("INSERT OR IGNORE INTO activity VALUES(?,?)", (uid, day))
+        if name:
+            self.user(uid)
+            self.name(uid, name, username)
+
+    def name(self, uid, name, username):
+        self.c.execute("UPDATE users SET name=?, username=? WHERE id=? AND (name IS NOT ? OR username IS NOT ?)", (name, username, uid, name, username))
+
+    def people(self, owner, offset, limit):
+        """Newest activity first. What a person searched for is not part of this list."""
+        return self.c.execute("""SELECT u.id, u.name, u.username, u.lang, u.alerts, u.created,
+            (SELECT max(day) FROM activity a WHERE a.user=u.id) AS last, (SELECT count(*) FROM searches s WHERE s.user=u.id) AS searches
+            FROM users u WHERE u.id<>? ORDER BY coalesce(last, '') DESC, u.created DESC LIMIT ? OFFSET ?""", (owner, limit, offset)).fetchall()
 
     def searched(self, uid, query, found):
         """For statistics; an own location is not kept, only the fact that one was used."""
