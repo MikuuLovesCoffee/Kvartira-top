@@ -14,9 +14,13 @@ from .parse import CLOSED, VERSION, keys, parse, split
 
 log = logging.getLogger("collect")
 HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; KvartiraTopBot/1.0)"}
-EVERY = int(os.environ.get("COLLECT_EVERY", "600"))
+EVERY = int(os.environ.get("COLLECT_EVERY", "1800"))
 BACK_DAYS = int(os.environ.get("BACK_DAYS", "15"))
 SOURCES = [s.strip() for s in open(os.path.join(os.path.dirname(__file__), "sources.txt"), encoding="utf-8") if s.strip() and not s.startswith("#")]
+
+MENTION = re.compile(r"(?:t|telegram)\.me/(?:s/)?([A-Za-z]\w{4,31})\b|(?<![\w/.])@([A-Za-z]\w{4,31})\b")
+MAX_SOURCES = 300
+CHECK_AGAIN = 14 * 86400
 
 
 def to_text(fragment: str) -> str:
@@ -100,12 +104,59 @@ class Collector:
             await asyncio.sleep(0.3)
             return text
 
+    # --- which channels to read ------------------------------------------------------------------------------------
+    def sources(self):
+        """The fixed list plus channels found or added later, without the ones the owner switched off."""
+        off = {n.lower() for n in self.db.get("sources_off", [])}
+        out = {}
+        for n in SOURCES + self.db.get("sources_extra", []):
+            if n.lower() not in off:
+                out.setdefault(n.lower(), n)
+        return list(out.values())[:MAX_SOURCES]
+
+    def remember(self, where, text):
+        """Channels named in posts may be rental channels too: note them, discover() checks them later."""
+        for a, b in set(MENTION.findall(text)):
+            n = a or b
+            if n.lower() != where.lower() and not n.lower().endswith("bot") and n.lower() not in ("joinchat", "boost", "share", "addlist", "addstickers", "proxy"):
+                self.db.c.execute("INSERT INTO candidates(name) VALUES(?) ON CONFLICT(name) DO UPDATE SET seen=seen+1", (n,))
+
+    async def look(self, name):
+        """(readable without an account, posts of the last week, rental ads among them)"""
+        posts = read_page(await self.page(f"https://t.me/s/{name}"))
+        fresh = [p for p in posts if time.time() - p[1] < 7 * 86400]
+        return bool(posts), len(fresh), sum(any(parse(x) for x in split(p[2])) for p in fresh)
+
+    async def discover(self, limit=40):
+        """Check the most mentioned names; a channel joins when at least 3 recent posts, and 40% of them, are Tashkent rental ads."""
+        known = {n.lower() for n in SOURCES + self.db.get("sources_extra", []) + self.db.get("sources_off", [])}
+        rows = self.db.c.execute("SELECT name FROM candidates WHERE checked<? ORDER BY checked>0, seen DESC LIMIT ?", (int(time.time()) - CHECK_AGAIN, limit)).fetchall()
+        found = []
+        for r in rows:
+            self.db.c.execute("UPDATE candidates SET checked=? WHERE name=?", (int(time.time()), r["name"]))
+            if r["name"].lower() in known:
+                continue
+            try:
+                _, fresh, ads = await self.look(r["name"])
+            except Exception as e:
+                log.info("candidate not checked: %r", e)
+                continue
+            if ads >= 3 and ads >= 0.4 * fresh:
+                found.append(r["name"])
+        if found:
+            self.db.put("sources_extra", self.db.get("sources_extra", []) + found)
+            log.info("new channels: %s", ", ".join(found))
+        return found
+
+    # --- reading ---------------------------------------------------------------------------------------------------
     async def posts(self, name, before=None):
         """One page of a channel: ads go to the database. Returns (lowest id, highest id, time of the oldest post, new ads)."""
-        posts = read_page(await self.page(f"https://t.me/s/{name}" + (f"?before={before}" if before else "")))
+        html_page = await self.page(f"https://t.me/s/{name}" + (f"?before={before}" if before else ""))
+        posts = read_page(html_page)
         if not posts:
             return None
         new, oldest = [], time.time() - BACK_DAYS * 86400
+        self.remember(name, " ".join(p[2] for p in posts) + " ".join(re.findall(r'href="(https://t\.me/[^"/?]+)', html_page)))
         for link, at, text, photo in posts:
             if at >= oldest and self.read.get(link) != hash(text):  # an edited post (often "closed") is read again
                 self.read[link] = hash(text)
@@ -144,7 +195,7 @@ class Collector:
 
     async def round(self):
         new, bad, began, cpu, pages = [], 0, time.time(), time.process_time(), self.pages
-        for res in await asyncio.gather(*(self.channel(n) for n in SOURCES), return_exceptions=True):
+        for res in await asyncio.gather(*(self.channel(n) for n in self.sources()), return_exceptions=True):
             if isinstance(res, Exception):
                 bad += 1
                 log.warning("channel failed: %r", res)
@@ -159,7 +210,7 @@ class Collector:
         return new
 
     async def fill(self):
-        for res in await asyncio.gather(*(self.older(n) for n in SOURCES), return_exceptions=True):
+        for res in await asyncio.gather(*(self.older(n) for n in self.sources()), return_exceptions=True):
             if isinstance(res, Exception):
                 log.warning("older posts failed: %r", res)
 

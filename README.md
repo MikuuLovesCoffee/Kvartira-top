@@ -4,7 +4,7 @@ Telegram bot [@KvartiraTopAI](https://t.me/KvartiraTopAI): asks a few questions 
 
 ## How it works
 
-1. `kvr/collect.py` reads the public channels from `kvr/sources.txt` every 10 minutes. No Telegram account is needed.
+1. `kvr/collect.py` reads the public channels from `kvr/sources.txt` every 30 minutes (`COLLECT_EVERY`). No Telegram account is needed. Channels named in posts are checked and join by themselves when they carry Tashkent rental ads.
 2. `kvr/parse.py` reads each post: type, who it is for, price, rooms, free places, area, broker, utilities.
 3. `kvr/db.py` keeps one row per ad, however many times it was posted. Ads older than 16 days are deleted.
 4. `kvr/match.py` compares ads with the client's answers. An ad is dropped only when it clearly does not fit. If the post does not say something, the card tells the client to ask.
