@@ -10,7 +10,7 @@ from urllib.parse import quote
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter
 from aiogram.types import InlineKeyboardButton as B, InlineKeyboardMarkup, LinkPreviewOptions
 
-from . import cards
+from . import cards, demand
 from .texts import t
 
 log = logging.getLogger("admin")
@@ -59,7 +59,7 @@ class Admin:
     # --- menu ------------------------------------------------------------------------------------------------------
     async def menu(self):
         self.step()
-        await self.say(t("ad_menu", self.lang()), [self.b("s_title", "stats"), self.b("s_people", "users")], [self.b("ad_links", "links"), self.b("ad_cast", "cast")],
+        await self.say(t("ad_menu", self.lang()), [self.b("s_title", "stats"), self.b("s_people", "users")], [self.b("dm_title", "demand"), self.b("dm_last", "asked")], [self.b("ad_links", "links"), self.b("ad_cast", "cast")],
                        [self.b("ad_promo", "promo"), self.b("ad_channel", "channel")], [self.b("ad_src", "src"), self.b("ad_del", "del")])
 
     async def button(self, u, what, arg=None, arg2=None):
@@ -71,6 +71,15 @@ class Admin:
         page = {"menu": self.menu, "links": self.links, "cast": self.cast_ask, "promo": self.promos, "channel": self.channel, "del": self.delete_ask, "src": self.sources}.get(what)
         if page:
             return await page()
+        if what == "demand":
+            days = int(arg or 30)
+            return await self.say(demand.report(self.db, self.app.rate, self.lang(), self.owner, days),
+                                  [B(text=("✅ " if n == days else "") + f"{n} {t('s_d', self.lang())}", callback_data=f"m:demand:{n}") for n in demand.PERIODS], [self.b("dm_last", "asked"), self.b("back", "menu")])
+        if what == "asked":
+            at = int(arg or 0)
+            text, more = demand.requests(self.db, self.lang(), self.owner, at)
+            nav = ([B(text="⬅️", callback_data=f"m:asked:{max(0, at - demand.PAGE)}")] if at else []) + ([B(text="➡️", callback_data=f"m:asked:{at + demand.PAGE}")] if more else [])
+            return await self.say(text, nav, [self.b("dm_title", "demand"), self.b("back", "menu")])
         if what in ("srcadd", "srcoff"):
             self.step(what)
             return await self.say(t("ad_" + what, self.lang()), [self.b("back", "src")])

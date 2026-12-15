@@ -241,7 +241,7 @@ class App:
         await self.send_stats(u)
 
     async def send_stats(self, u):
-        kb = InlineKeyboardMarkup(inline_keyboard=[[B(text=t("s_refresh", u["lang"]), callback_data="s:stats"), B(text=t("s_people", u["lang"]), callback_data="u:0")]])
+        kb = InlineKeyboardMarkup(inline_keyboard=[[B(text=t("s_refresh", u["lang"]), callback_data="s:stats"), B(text=t("s_people", u["lang"]), callback_data="u:0")], [B(text=t("dm_title", u["lang"]), callback_data="m:demand"), B(text=t("dm_last", u["lang"]), callback_data="m:asked")]])
         await self.bot.send_message(u["id"], stats.report(self.db, self.rate, u["lang"], u["id"]), reply_markup=kb)
 
     async def on_users(self, m: Message):

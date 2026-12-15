@@ -3,6 +3,8 @@ import json
 import sqlite3
 import time
 
+from . import places
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS ads(
   id INTEGER PRIMARY KEY, exact TEXT UNIQUE, near TEXT, kind TEXT, link TEXT, chat TEXT, photo INTEGER,
@@ -140,10 +142,11 @@ class DB:
             FROM users u WHERE u.id<>? ORDER BY coalesce(last, '') DESC, u.created DESC LIMIT ? OFFSET ?""", (owner, limit, offset)).fetchall()
 
     def searched(self, uid, query, found):
-        """For statistics; an own location is not kept, only the fact that one was used."""
+        """For statistics; an own location is not kept, only the metro station nearest to it."""
         q = dict(query)
         if (q.get("where") or {}).get("point"):
-            q["where"] = {"mode": "loc", "point": True}
+            key, far = places.nearest(q["where"]["point"])[0]
+            q["where"] = {"mode": "loc", "point": True, **({"near": key} if far <= 5 else {})}
         self.c.execute("INSERT INTO searches VALUES(?,?,?,?)", (uid, int(time.time()), json.dumps(q, ensure_ascii=False), found))
 
     def seen(self, uid):

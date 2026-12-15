@@ -8,7 +8,7 @@ Telegram bot [@KvartiraTopAI](https://t.me/KvartiraTopAI): asks a few questions 
 2. `kvr/parse.py` reads each post: type, who it is for, price, rooms, free places, area, broker, utilities.
 3. `kvr/db.py` keeps one row per ad, however many times it was posted. Ads older than 16 days are deleted.
 4. `kvr/match.py` compares ads with the client's answers. An ad is dropped only when it clearly does not fit. If the post does not say something, the card tells the client to ask.
-5. `kvr/bot.py` asks the questions, checks that each post is still up, shows the ads and sends alerts for new ones.
+5. `kvr/bot.py` asks the questions, checks that each post is still up, shows the ads (cheapest first; buttons for newest and best match) and sends alerts for new ones.
 
 ## Run locally
 
@@ -29,4 +29,4 @@ Use a second test bot: one token cannot run in two places at once.
 
 ## Owner menu
 
-Put a long random `ADMIN_CODE=...` in `/etc/kvrbot.env` and restart the bot. The first person who sends `/admin CODE` to the bot becomes the owner. After that `/admin` opens a menu only they can use: statistics, users, tracking links, a message to everyone, promoted ads (always marked as advertising) and automatic posts to a channel.
+Put a long random `ADMIN_CODE=...` in `/etc/kvrbot.env` and restart the bot. The first person who sends `/admin CODE` to the bot becomes the owner. After that `/admin` opens a menu only they can use: statistics, what people look for (all answers added up and the last requests without names), users, tracking links, a message to everyone, promoted ads (always marked as advertising) and automatic posts to a channel.
