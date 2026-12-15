@@ -58,6 +58,16 @@ def test_edited_post_and_repost_change_the_price():
     assert len(db.ads) == 2                                                                                                 # another flat of the same agent
 
 
+def test_a_misread_price_is_not_a_drop():
+    db = DB(":memory:")
+    text = "Arenda\nChilonzor 6 kvartal \n1.2/3/4. 600 $ ( deposit )\n2 ta qizlarga beriladi kvartira, sherikka\nArentr Qator tol Parus"
+    put(db, "a/1", text, 900)
+    put(db, "a/1", text + "\n\nЭнди ҳар бир каналда фақат ўзига мос нархдаги уйлар жойланади.\n\n🏘 200$ – 450$ (Ҳамёнбоп уйлар)")
+    assert [a["price"] for a in db.ads.values()] == [600] and not db.drops(0)
+    put(db, "a/1", text.replace("600", "200"))
+    assert not db.drops(0)
+
+
 def test_drop_alert_comes_once_and_only_when_it_fits(app):
     ad_id = put(app.db, "a/1", FLAT.format(500), 900)[0]
     flow(app, 1, "a:kind:whole", "a:place:m_any", "a:budget:400USD", "a:budget:ok", "a:rooms:ok", "a:extras:ok", "a:days:d15", "a:confirm:go")

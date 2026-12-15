@@ -133,7 +133,7 @@ def dropped(t: str, daily: bool):
     m = DROP.search(t)
     low = (50_000, 8) if daily else (300_000, 40)
     old, new = (money(x, *low) for x in m.groups()) if m else ([], [])
-    return (new[0], old[0]) if old and new and old[0][1] == new[0][1] and new[0][0] < old[0][0] else None
+    return (new[0], old[0]) if old and new and old[0][1] == new[0][1] and old[0][0] * 0.6 <= new[0][0] < old[0][0] else None
 
 
 def rooms(t: str):
@@ -218,7 +218,7 @@ def split(text: str):
 
 def parse(text: str):
     """dict for a rental offer in or around Tashkent, or None when the post is something else."""
-    text = re.split(r"\n[^\w\n]*(?:Xavfsizlik eslatmasi|Важно:|Подать · Жалоба)", clean(text))[0].strip()
+    text = re.split(r"\n[^\w\n]*(?:Xavfsizlik eslatmasi|Важно:|Подать · Жалоба|(?:Энди ҳар бир|Endi har bir) )", clean(text))[0].strip()
     if not 25 <= len(text) <= 4000:
         return None
     t = norm(text)
@@ -283,7 +283,7 @@ def parse(text: str):
     return {**ad, "same": same(ad, t)}
 
 
-VERSION = 4  # raise after changing the rules: stored ads are then read again at start
+VERSION = 5  # raise after changing the rules: stored ads are then read again at start
 
 
 _FLOOR = re.compile(r"\b(\d) ?[/*] ?(\d{1,2}) ?[/*] ?(\d{1,2})\b")

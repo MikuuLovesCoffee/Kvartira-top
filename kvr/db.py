@@ -98,7 +98,7 @@ class DB:
     def _change(self, ad_id, old, ad, exact, near):
         ad = dict(ad)
         if ad["price"] and old["price"] and ad["cur"] == old["cur"]:
-            if ad["price"] <= old["price"] * 0.97:
+            if old["price"] * 0.6 <= ad["price"] <= old["price"] * 0.97:  # a bigger fall is a misread post, not a discount
                 ad["was"] = old["price"]
                 self.c.execute("INSERT OR IGNORE INTO drops(ad, was, price, at) VALUES(?,?,?,?)", (ad_id, old["price"], ad["price"], int(time.time())))
             elif ad["price"] <= old["price"] and old.get("was"):
