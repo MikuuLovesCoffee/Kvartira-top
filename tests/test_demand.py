@@ -18,7 +18,7 @@ def test_every_answer_is_counted_once_per_person(app):
     app.db.searched(7, dict(kind="whole", where={"mode": "district", "keys": ["chilonzor"]}, budget={"max": 400, "cur": "USD", "per": "total"}, rooms=[2, 4], days=15), 8)
     app.db.searched(1, {**Q, "kind": "hostel"}, 1)  # the owner is not counted
     text = demand.report(app.db, RATE, "uz", 1, 30)
-    for part in ("Odamlar: <b>3</b> · qidiruvlar: <b>5</b>", "Novza – 2", "Chorsu – 1", "Chilonzor – 1", "2 kishi – 2", "900 ming – 2", "$400 – 1", "2 xona – 1", "4+ xona – 1", "Wi-Fi – 2", "3 kun – 2"):
+    for part in ("Odamlar: <b>3</b> · qidiruvlar: <b>5</b>", "Novza – 2", "Chorsu – 1", "Chilonzor – 1", "2 kishi – 2", "900 ming gacha – 2", "$400 gacha – 1", "2 xona – 1", "4+ xona – 1", "Wi-Fi – 2", "3 kun – 2"):
         assert part in text, part
     assert t("hostel", "uz") not in text and t("dm_missed", "uz") in text
 

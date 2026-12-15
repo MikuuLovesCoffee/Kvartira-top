@@ -96,7 +96,7 @@ def fits(ad, q, rate, now=None):
     if b:
         have = per_person(ad, q, rate) if b["per"] == "person" else usd_to(ad, rate)
         limit = b["max"] * rate if b["cur"] == "USD" else b["max"]
-        if have is not None and have > limit * 1.02:
+        if have is not None and (have > limit * 1.02 or have < (b.get("min") or 0) * limit / b["max"] * 0.98):
             return None
     place = where(ad, q)
     if place is None or not extras_ok(ad, q.get("extras")):
@@ -128,6 +128,8 @@ def relaxed(ads, q, rate, skip=()):
         tries.append(("days", {**q, "days": 15}))
     if q.get("budget"):
         tries.append(("budget", {**q, "budget": {**q["budget"], "max": round(q["budget"]["max"] * 1.25)}}))
+        if q["budget"].get("min"):
+            tries.append(("cheaper", {**q, "budget": {k: v for k, v in q["budget"].items() if k != "min"}}))
     if q.get("extras"):
         tries.append(("extras", {**q, "extras": []}))
     if q.get("rooms"):

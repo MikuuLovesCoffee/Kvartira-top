@@ -9,7 +9,7 @@ from types import SimpleNamespace as N
 import pytest
 
 from kvr import cards, places
-from kvr.bot import App, typed_budget
+from kvr.bot import App, typed_budget, typed_range
 from kvr.collect import Collector, ingest, read_page, reread
 from kvr.db import DB
 from kvr.match import fits, relaxed, search
@@ -95,7 +95,7 @@ def test_texts_have_both_languages():
 
 
 def test_full_path_gives_the_right_ad(app):
-    flow(app, 1, "a:kind:share", "a:who:girls", "a:people:4", "a:place:m_metro", "a:metro:novza", "a:metro:ok", "a:budget:1000000UZS", "a:extras:ok", "a:days:d3", "a:confirm:go")
+    flow(app, 1, "a:kind:share", "a:who:girls", "a:people:4", "a:place:m_metro", "a:metro:novza", "a:metro:ok", "a:budget:1000000UZS", "a:budget:ok", "a:extras:ok", "a:days:d3", "a:confirm:go")
     texts = [m.text for m in app.bot.sent]
     assert any("Novza" in x and "900 ming" in x for x in texts) and not any("Chorsu" in x for x in texts)
 
@@ -218,6 +218,79 @@ def test_deleted_posts_are_not_shown(app):
     ("1 mln 200", "person", (1_200_000, "UZS")), ("900 тыс", "person", (900_000, "UZS")), ("200", "day", (200_000, "UZS")), ("salom", "person", None)])
 def test_typed_budget(text, mode, want):
     assert typed_budget(text, mode) == want
+
+
+@pytest.mark.parametrize("text,mode,want", [
+    ("200-400$", "total", (200, 400, "USD")), ("$200 - 400", "total", (200, 400, "USD")), ("200$ dan 400$ gacha", "total", (200, 400, "USD")), ("от 200 до 400 долларов", "total", (200, 400, "USD")),
+    ("200-400", "total", (200, 400, "USD")), ("500–800", "person", (500_000, 800_000, "UZS")), ("800 ming - 1.2 mln", "person", (800_000, 1_200_000, "UZS")), ("900-1.2", "person", (900_000, 1_200_000, "UZS")),
+    ("1-1.5 млн", "person", (1_000_000, 1_500_000, "UZS")), ("900-1.2 mln", "person", (900_000, 1_200_000, "UZS")), ("400$-200$", "total", (200, 400, "USD")), ("200-300", "day", (200_000, 300_000, "UZS")),
+    ("400$ gacha", "total", (None, 400, "USD")), ("до 400$", "total", (None, 400, "USD")), ("350$", "total", (None, 350, "USD")), ("1 mln 200", "person", (None, 1_200_000, "UZS")),
+    ("300$ dan", "total", None), ("1-2-3", "total", None), ("salom", "total", None), ("-", "total", None), ("0-0", "total", None), ("1.2.3-4.5.6", "person", None)])
+def test_typed_range(text, mode, want):
+    assert typed_range(text, mode) == want
+
+
+def marked(app, uid):
+    m = next(x for x in app.bot.sent if x.message_id == app.db.user(uid)["msg"])
+    return [b.text[2:] for row in m.kb for b in row if b.text.startswith("✅ ")], [b.callback_data for row in m.kb for b in row]
+
+
+def go(app, uid, *choices):
+    for data in choices:
+        assert data in marked(app, uid)[1], (data, marked(app, uid))
+        press(app, uid, app.db.user(uid)["msg"], data)
+
+
+def test_answers_stay_marked_after_going_back_and_forward(app):
+    flow(app, 1, "a:kind:share", "a:who:girls", "a:people:2", "a:place:m_metro", "a:metro:novza", "a:metro:chorsu")
+    go(app, 1, "n:metro", "a:place:m_metro")                                   # back without pressing "next"
+    assert sorted(marked(app, 1)[0]) == ["Chorsu", "Novza"]
+    go(app, 1, "n:metro", "n:place")
+    assert marked(app, 1)[0] == ["2"]
+    go(app, 1, "n:people", "n:who")
+    assert marked(app, 1)[0] == [T["share"][0]]
+    go(app, 1, "f:kind", "f:who", "f:people", "f:place", "a:budget:700000UZS", "a:budget:1000000UZS", "n:budget", "f:place")
+    assert marked(app, 1)[0] == ["700 ming", "1 mln"]
+    go(app, 1, "f:budget", "a:extras:wifi", "n:extras", "f:budget")
+    assert marked(app, 1)[0] == ["Wi-Fi"]
+
+
+def test_edit_changes_one_answer_and_comes_back(app):
+    flow(app, 1, "a:kind:share", "a:who:girls", "a:people:2", "a:place:m_metro", "a:metro:novza", "a:metro:ok", "a:budget:any", "a:extras:ok", "a:days:d15", "a:confirm:go")
+    press(app, 1, 0, "s:edit")
+    go(app, 1, "e:confirm:place", "a:place:m_metro")
+    assert marked(app, 1)[0] == ["Novza"]
+    go(app, 1, "a:metro:chorsu", "a:metro:ok")
+    u = app.db.user(1)
+    assert u["step"] == "confirm" and u["draft"]["where"]["keys"] == ["novza", "chorsu"] and u["draft"]["who"] == "girls"
+    go(app, 1, "e:confirm:days", "n:days")
+    assert app.db.user(1)["step"] == "confirm"
+    go(app, 1, "e:confirm:kind", "a:kind:whole")                               # a sum per person says nothing about a whole flat
+    assert app.db.user(1)["step"] == "budget"
+    go(app, 1, "a:budget:200USD", "a:budget:400USD", "f:budget", "a:confirm:go")
+    q = app.db.user(1)["query"]
+    assert q["budget"] == {"min": 200, "max": 400, "cur": "USD", "per": "total"} and not {"who", "people", "edit", "picks"} & set(q)
+    press(app, 1, 0, "s:edit")
+    go(app, 1, "e:confirm:kind", "a:kind:share")                               # now who and how many are needed again
+    assert app.db.user(1)["step"] == "who"
+    go(app, 1, "n:who", "a:confirm:go")
+    assert app.db.user(1)["step"] == "who"
+
+
+def test_budget_taps(app):
+    flow(app, 1, "a:kind:whole", "a:place:m_any")
+    for tap, want in ((400, (None, 400)), (200, (200, 400)), (300, (None, 300)), (500, (300, 500)), (500, (None, 300)), (300, None)):
+        go(app, 1, f"a:budget:{tap}USD")
+        b = app.db.user(1)["draft"].get("budget")
+        assert (b and (b.get("min"), b["max"])) == want
+    assert "f:budget" not in marked(app, 1)[1]
+
+
+def test_price_range_filters():
+    ads = list(seed(DB(":memory:")).ads.values())
+    q = lambda low, high: dict(kind="whole", where={"mode": "any"}, days=15, budget={"min": low, "max": high, "cur": "USD", "per": "total"})
+    assert [a["price"] for a in search(ads, q(450, 550), RATE)] == [500] and len(search(ads, q(400, 600), RATE)) == 3
+    assert "cheaper" in [name for name, _, _ in relaxed(ads, q(700, 900), RATE)]
 
 
 def test_typed_place():

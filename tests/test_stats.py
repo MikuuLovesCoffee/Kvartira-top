@@ -11,7 +11,7 @@ from kvr.db import DB
 from kvr.texts import t
 
 CODE = "a-long-secret-code-123"
-SEARCH = ("a:kind:share", "a:who:girls", "a:people:2", "a:place:m_metro", "a:metro:novza", "a:metro:ok", "a:budget:1000000UZS", "a:extras:ok", "a:days:d3", "a:confirm:go")
+SEARCH = ("a:kind:share", "a:who:girls", "a:people:2", "a:place:m_metro", "a:metro:novza", "a:metro:ok", "a:budget:1000000UZS", "a:budget:ok", "a:extras:ok", "a:days:d3", "a:confirm:go")
 
 
 @pytest.fixture

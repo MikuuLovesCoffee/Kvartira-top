@@ -7,7 +7,7 @@ from datetime import datetime
 from statistics import median
 
 from . import places
-from .cards import TASHKENT, amount, budget_text, place_text, uzs
+from .cards import TASHKENT, budget_sum, budget_text, place_text, uzs
 from .texts import t
 
 DAY = 86400
@@ -62,7 +62,7 @@ def report(db, rate, lang, owner, days):
         mine = [r for r in rows if r[1].get("budget") and unit(r[1]) == u]
         if mine:
             middle = median(q["budget"]["max"] * (rate if q["budget"]["cur"] == "USD" else 1) for _, q, _ in mine)
-            add(f"{t('f_budget', lang)} ({t(u, lang)}), {t('dm_middle', lang, uzs(middle, lang))}", count(mine, lambda q: [(q["budget"]["max"], q["budget"]["cur"])]), lambda k: amount(*k, lang), top=10)
+            add(f"{t('f_budget', lang)} ({t(u, lang)}), {t('dm_middle', lang, uzs(middle, lang))}", count(mine, lambda q: [(q["budget"].get("min"), q["budget"]["max"], q["budget"]["cur"])]), lambda k: budget_sum(dict(zip(("min", "max", "cur"), k)), lang), top=10)
     add(t("f_budget", lang), count(rows, lambda q: [] if q.get("budget") else ["any"]), lambda k: t("any_budget", lang))
     add(t("f_rooms", lang), count(rows, lambda q: q.get("rooms") or []), lambda n: t("rooms_n", lang, f"{n}+" if n == 4 else n), by_value=True)
     add(t("f_extras", lang), count(rows, lambda q: q.get("extras") or []), word)

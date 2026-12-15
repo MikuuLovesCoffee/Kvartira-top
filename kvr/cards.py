@@ -117,11 +117,16 @@ def place_text(w, lang):
     return names if mode == "district" else t("near", lang, names)
 
 
+def budget_sum(b, lang):
+    high = amount(b["max"], b["cur"], lang)
+    return f"{amount(b['min'], b['cur'], lang)}–{high}" if b.get("min") else t("up_to", lang, high)
+
+
 def budget_text(b, lang, daily=False):
     if not b:
         return t("any_budget", lang)
     unit = "per_day" if daily else "per_person" if b["per"] == "person" else "total"
-    return t("up_to", lang, amount(b["max"], b["cur"], lang)) + f" ({t(unit, lang)})"
+    return budget_sum(b, lang) + f" ({t(unit, lang)})"
 
 
 def summary(q, lang):

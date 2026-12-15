@@ -1,6 +1,7 @@
 """The conversation: questions with buttons, results, alerts."""
 import asyncio
 import hmac
+import html
 import logging
 import os
 import re
@@ -28,9 +29,9 @@ PAGE = 5
 ADVERTISE = False  # /reklama for users: switched off for now. True brings back the command and its menu line.
 EXTRAS = {"share": ["nobroker", "nohost", "utilities", "photo", "washer", "wifi", "aircon"], "whole": ["nobroker", "photo", "washer", "wifi", "aircon"]}
 EXTRAS |= {"either": EXTRAS["share"], "hostel": ["utilities", "photo", "wifi", "washer"], "daily": ["nobroker", "photo", "washer", "wifi", "aircon"]}
-BUDGET = {"person": [(700_000, "UZS"), (800_000, "UZS"), (1_000_000, "UZS"), (1_200_000, "UZS"), (1_500_000, "UZS"), (2_000_000, "UZS")],
-          "total": [(250, "USD"), (300, "USD"), (400, "USD"), (500, "USD"), (600, "USD"), (800, "USD")],
-          "day": [(150_000, "UZS"), (250_000, "UZS"), (400_000, "UZS"), (600_000, "UZS"), (1_000_000, "UZS")]}
+BUDGET = {"person": [(v * 1000, "UZS") for v in (500, 700, 800, 900, 1000, 1200, 1500, 2000, 3000)],
+          "total": [(v, "USD") for v in (200, 250, 300, 350, 400, 500, 600, 800, 1000)],
+          "day": [(v * 1000, "UZS") for v in (150, 250, 400, 600, 800, 1000)]}
 
 
 def steps(q):
@@ -39,6 +40,41 @@ def steps(q):
     if q.get("kind") in ("whole", "either", "daily"):
         out.append("rooms")
     return out + ["extras", "days", "confirm"]
+
+
+def missing(q):
+    """The first question that still needs an answer, or None."""
+    need = {"who": "who", "people": "people", "place": "where", "budget": "budget"}
+    return next((s for s in steps(q) if s in need and need[s] not in q), None)
+
+
+def final(q):
+    """The request without screen notes and without answers that do not belong to this kind of home."""
+    out = {k: v for k, v in q.items() if k in ("kind", "where", "budget", "bper", "days") or k in ("who", "people", "rooms") and k in steps(q)}
+    if q.get("extras"):
+        out["extras"] = [e for e in q["extras"] if e in EXTRAS[q["kind"]]]
+    return out
+
+
+def chosen(q, step):
+    """Districts or metro stations marked in the list; they stay marked after going back."""
+    table, w = places.DISTRICTS if step == "district" else places.METRO, q.get("where") or {}
+    return [k for k in (w["keys"] if w.get("mode") == step else q.get("picks", {}).get(step, [])) if k in table]
+
+
+def tap_budget(q, v, cur):
+    """One sum = up to it, two sums = from and to, a third one starts again, the same one is taken away."""
+    b = q.get("budget") or {}
+    points = [p for p in (b.get("min"), b.get("max")) if p] if b.get("cur") == cur else []
+    points = [p for p in points if p != v] if v in points else [v] if len(points) == 2 else sorted(points + [v])
+    if points:
+        set_budget(q, points[0] if len(points) == 2 else None, points[-1], cur)
+    else:
+        q.pop("budget", None)
+
+
+def set_budget(q, low, high, cur):
+    q["budget"] = {"max": high, "cur": cur, "per": "person" if budget_mode(q) == "person" else "total", **({"min": low} if low else {})}
 
 
 def rows(buttons, width):
@@ -68,6 +104,29 @@ def typed_budget(text, mode):
     if v <= 300 or mode == "total" and v <= 5000:
         return round(v), "USD"
     return (round(v * 1000), "UZS") if v < 5000 else None
+
+
+def typed_range(text, mode):
+    """'350$', '200-400$', '800 ming - 1.2 mln', 'от 200 до 400$' -> (from or None, to, currency) or None."""
+    n = norm(text)
+    parts = [p.strip() for p in re.split(r"[-–—]|dan|gacha|\bot\b|do(?!l)", n) if re.search(r"\d", p)]
+    if len(parts) == 1:
+        one = typed_budget(parts[0], mode)
+        only_from = re.search(r"dan|\bot\b", n)
+        return (None, *one) if one and not only_from else None
+    if len(parts) != 2:
+        return None
+    unit = [re.sub(r"[\d.,\s]", "", p) for p in parts]
+    if unit[0] or unit[1]:  # "200-400$", "$200-400": the currency is written once
+        both = [p if u else f"{p} {unit[1 - i]}" for i, (p, u) in enumerate(zip(parts, unit))]
+        high, low = typed_budget(both[1], mode), typed_budget(both[0], mode) or typed_budget(parts[0], mode)
+    else:
+        high, (a, z) = typed_budget(parts[1], mode), (float(p.replace(",", ".").replace(" ", "")) if re.fullmatch(r"[\d ]+(?:[.,]\d+)?", p) else 0 for p in parts)
+        low = (round(a * high[0] / z), high[1]) if high and z and a <= z else typed_budget(parts[0], mode)
+    if not low or not high or low[1] != high[1]:
+        return None
+    low, high, cur = min(low[0], high[0]), max(low[0], high[0]), high[1]
+    return (low if low < high else None), high, cur
 
 
 class App:
@@ -111,45 +170,55 @@ class App:
         q, lang, step = u["draft"], u["lang"], u["step"]
         order = steps(q)
         base = {"district": "place", "metro": "place", "uni": "place", "loc": "place", "budget_text": "budget"}.get(step, step)
-        head = f"<i>{t('step', lang, order.index(base) + 1, len(order) - 1)}</i>\n\n" if base in order and base != "confirm" else ""
-        one = lambda v, label=None: B(text=label or t(v, lang), callback_data=f"a:{step}:{v}")
+        head = f"<i>{t('step', lang, order.index(base) + 1, len(order) - 1)}</i>\n\n" if base in order and base != "confirm" and not q.get("edit") else ""
+        w = q.get("where") or {}
         sel = lambda v, label, on: B(text=("✅ " if on else "") + label, callback_data=f"a:{step}:{v}")
-        back = [B(text=t("back", lang), callback_data=f"n:{step}")]
+        one = lambda v, label=None, on=False: sel(v, label or t(v, lang), on)
+        nav = lambda ready: [B(text=t("back", lang), callback_data=f"n:{step}")] + ([B(text=t("next", lang), callback_data=f"f:{step}")] if ready else [])
+        picked = ""
         if step == "kind":
-            kb = [[one("share")], [one("whole")], [one("either")], [one("hostel")], [one("daily")]]
+            kb = [[one(v, on=q.get("kind") == v)] for v in ("share", "whole", "either", "hostel", "daily")]
+            if q.get("kind"):
+                kb.append(nav(True) if q.get("edit") else nav(True)[1:])
         elif step == "who":
-            kb = rows([one(v) for v in ("girls", "boys", "family", "couple", "mixed")], 2) + [back]
+            kb = rows([one(v, on=q.get("who") == v) for v in ("girls", "boys", "family", "couple", "mixed")], 2) + [nav("who" in q)]
         elif step == "people":
-            kb = [[one("1", t("solo", lang))]] + rows([one(str(n), str(n) if n < 6 else "6+") for n in range(2, 7)], 5) + [back]
+            on = q.get("people")
+            kb = [[one("1", t("solo", lang), on == 1)]] + rows([one(str(n), str(n) if n < 6 else "6+", on == n) for n in range(2, 7)], 5) + [nav("people" in q)]
         elif step == "place":
-            kb = [[one("m_district"), one("m_metro")], [one("m_uni"), one("m_loc")], [one("m_any")], back]
+            kb = rows([one(f"m_{m}", on=w.get("mode") == m) for m in ("district", "metro", "uni", "loc", "any")], 2) + [nav(bool(w))]
+            picked = html.escape(cards.place_text(w, lang), quote=False) if w else ""
         elif step in ("district", "metro"):
-            table, keys = (places.DISTRICTS, q.get("keys", [])) if step == "district" else (places.METRO, q.get("keys", []))
+            table, keys = places.DISTRICTS if step == "district" else places.METRO, chosen(q, step)
             kb = rows([sel(k, places.name(k, lang), k in keys) for k in table], 2 if step == "district" else 3)
-            kb.append(back + ([B(text=t("next", lang), callback_data=f"a:{step}:ok")] if keys else []))
+            kb.append(nav(False) + ([B(text=t("next", lang), callback_data=f"a:{step}:ok")] if keys else []))
         elif step == "uni":
-            kb = rows([one(k, places.name(k, lang)) for k in places.UNIS], 2) + [back]
-        elif step in ("loc", "budget_text"):
-            kb = [back]
+            kb = rows([one(k, places.name(k, lang), w.get("mode") == "uni" and k in w["keys"]) for k in places.UNIS], 2) + [nav(w.get("mode") == "uni")]
+        elif step == "loc":
+            kb = [nav(w.get("mode") == "loc")]
+        elif step == "budget_text":
+            kb = [nav(False)]
         elif step == "budget":
-            mode = budget_mode(q)
-            kb = rows([one(f"{v}{c}", t("up_to", lang, cards.amount(v, c, lang))) for v, c in BUDGET[mode]], 2)
-            kb += [[one("other", t("other_sum", lang)), one("any", t("any_budget", lang))]]
-            if q["kind"] in ("whole", "either") and (q.get("people") or 1) > 1:
+            mode, b = budget_mode(q), q.get("budget") or {}
+            kb = rows([one(f"{v}{c}", cards.amount(v, c, lang), b.get("cur") == c and v in (b["max"], b.get("min"))) for v, c in BUDGET[mode]], 3)
+            kb += [[one("other", t("other_sum", lang)), one("any", t("any_budget", lang), "budget" in q and not b)]]
+            if q["kind"] == "either" and (q.get("people") or 1) > 1:
                 kb.append([one("flip", t("to_person" if mode == "total" else "to_total", lang))])
-            kb.append(back)
+            kb.append(nav("budget" in q))
+            picked = cards.budget_text(b, lang, mode == "day") if b else ""
         elif step == "rooms":
             on = q.get("rooms", [])
-            kb = [[sel(str(n), str(n) if n < 4 else "4+", n in on) for n in (1, 2, 3, 4)], [one("ok", t("next" if on else "any_rooms", lang))], back]
+            kb = [[sel(str(n), str(n) if n < 4 else "4+", n in on) for n in (1, 2, 3, 4)], [one("ok", t("next" if on else "any_rooms", lang))], nav(False)]
         elif step == "extras":
-            on = q.get("extras", [])
-            kb = rows([sel(e, t(e, lang), e in on) for e in EXTRAS[q["kind"]]], 2) + [[one("ok", t("next" if on else "skip", lang))], back]
+            on = [e for e in q.get("extras", []) if e in EXTRAS[q["kind"]]]
+            kb = rows([sel(e, t(e, lang), e in on) for e in EXTRAS[q["kind"]]], 2) + [[one("ok", t("next" if on else "skip", lang))], nav(False)]
         elif step == "days":
-            kb = rows([one(v) for v in ("d1", "d3", "d7", "d15")], 2) + [back]
+            kb = rows([one(v, on=q.get("days") == int(v[1:])) for v in ("d1", "d3", "d7", "d15")], 2) + [nav("days" in q)]
         else:
-            return t("confirm", lang) + "\n\n" + cards.summary(q, lang), [[B(text=t("go", lang), callback_data="a:confirm:go")], [B(text=t("edit", lang), callback_data="n:confirm"), B(text=t("restart", lang), callback_data="s:new")]]
+            change = rows([B(text=f"✏️ {t('f_' + s, lang)}", callback_data=f"e:confirm:{s}") for s in order[:-1]], 2)
+            return t("confirm", lang) + "\n\n" + cards.summary(final(q), lang) + "\n\n" + t("confirm_hint", lang), [[B(text=t("go", lang), callback_data="a:confirm:go")], *change, [B(text=t("restart", lang), callback_data="s:new")]]
         name = {"budget": f"q_budget_{budget_mode(q)}" if step == "budget" else ""}.get(step) or f"q_{step}"
-        return head + t(name, lang), kb
+        return head + t(name, lang) + (f"\n\n{t('budget_hint', lang)}" if step == "budget" else "") + (f"\n\n{t('picked', lang)}: <b>{picked}</b>" if picked else ""), kb
 
     async def show(self, uid, step=None, new=False, **save):
         if step:
@@ -169,6 +238,10 @@ class App:
         self.db.save(uid, msg=m.message_id)
 
     def after(self, q, step):
+        """Next question. When one answer is being changed: straight back to the check screen, unless something is now missing."""
+        step = "place" if step in ("district", "metro", "uni", "loc") else "budget" if step == "budget_text" else step
+        if q.get("edit"):
+            return missing(q) or "confirm"
         order = steps(q)
         return order[order.index(step) + 1] if step in order else "place"
 
@@ -275,7 +348,7 @@ class App:
             return await m.answer(t("use_buttons", u["lang"]), reply_markup=ReplyKeyboardRemove())
         q = {**u["draft"], "where": {"mode": "loc", "point": [m.location.latitude, m.location.longitude]}}
         await m.answer("👌", reply_markup=ReplyKeyboardRemove())
-        await self.show(u["id"], "budget", new=True, draft=q)
+        await self.show(u["id"], self.after(q, "place"), new=True, draft=q)
 
     async def on_text(self, m: Message):
         u = self.db.user(m.from_user.id)
@@ -295,12 +368,13 @@ class App:
                 w = {"mode": "district", "keys": named}
             else:
                 return await m.answer(t("bad_place", lang))
-            return await self.show(u["id"], "budget", new=True, draft={**q, "where": w})
+            q["where"] = w
+            return await self.show(u["id"], self.after(q, "place"), new=True, draft=q)
         if u["step"] in ("budget", "budget_text"):
-            got = typed_budget(text, budget_mode(q))
+            got = typed_range(text, budget_mode(q))
             if not got:
                 return await m.answer(t("bad_sum", lang))
-            q["budget"] = {"max": got[0], "cur": got[1], "per": "person" if budget_mode(q) == "person" else "total"}
+            set_budget(q, *got)
             return await self.show(u["id"], self.after(q, "budget"), new=True, draft=q)
         await m.answer(t("use_buttons", lang))
 
@@ -360,6 +434,10 @@ class App:
         await c.answer()
         if what == "n":
             return await self.back(u)
+        if what == "f":
+            return await self.show(uid, self.after(u["draft"], rest[0]))
+        if what == "e":
+            return await self.show(uid, rest[1], draft={**u["draft"], "edit": True}) if rest[1] in steps(u["draft"]) else None
         await self.answer(u, rest[0], rest[1])
 
     async def back(self, u):
@@ -368,13 +446,20 @@ class App:
             return await self.show(u["id"], "place")
         if step == "budget_text":
             return await self.show(u["id"], "budget")
+        if u["draft"].get("edit"):
+            return await self.show(u["id"], "confirm")
         order = steps(u["draft"])
         await self.show(u["id"], order[max(0, order.index(step) - 1)] if step in order else "kind")
 
     async def answer(self, u, step, v):
         uid, q = u["id"], u["draft"]
         if step == "kind":
-            q = {"kind": v}
+            old = q.get("kind") and budget_mode(q)
+            if q.get("kind") != v:
+                q["kind"] = v
+                q.pop("bper", None)
+            if old and budget_mode(q) != old:  # "per person" and "whole flat" sums cannot be mixed
+                q.pop("budget", None)
         elif step == "who":
             q["who"] = v
         elif step == "people":
@@ -383,28 +468,37 @@ class App:
             if v == "m_any":
                 q["where"] = {"mode": "any"}
             else:
-                q["keys"] = []
                 if v == "m_loc":
                     kb = ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text=t("send_loc", u["lang"]), request_location=True)]], resize_keyboard=True, one_time_keyboard=True)
                     await self.bot.send_message(uid, "📍", reply_markup=kb)
                 return await self.show(uid, v[2:], draft=q, new=v == "m_loc")
         elif step in ("district", "metro"):
-            keys = q.setdefault("keys", [])
+            keys = chosen(q, step)
             if v != "ok":
-                keys.remove(v) if v in keys else keys.append(v)
+                keys = [k for k in keys if k != v] if v in keys else keys + [v]
+                q.setdefault("picks", {})[step] = keys
+                if keys:
+                    q["where"] = {"mode": step, "keys": keys}
+                elif (q.get("where") or {}).get("mode") == step:
+                    del q["where"]
+                return await self.show(uid, draft=q)
+            if not keys:
                 return await self.show(uid, draft=q)
             q["where"] = {"mode": step, "keys": keys}
-            step = "place"
         elif step == "uni":
             q["where"] = {"mode": "uni", "keys": [v]}
-            step = "place"
         elif step == "budget":
             if v == "other":
                 return await self.show(uid, "budget_text")
             if v == "flip":
                 q["bper"] = "person" if budget_mode(q) == "total" else "total"
+                q.pop("budget", None)
                 return await self.show(uid, draft=q)
-            q["budget"] = None if v == "any" else {"max": int(v[:-3]), "cur": v[-3:], "per": "person" if budget_mode(q) == "person" else "total"}
+            if v not in ("any", "ok"):
+                tap_budget(q, int(v[:-3]), v[-3:])
+                return await self.show(uid, draft=q)
+            if v == "any":
+                q["budget"] = None
         elif step == "rooms" and v != "ok":
             on = q.setdefault("rooms", [])
             on.remove(int(v)) if int(v) in on else on.append(int(v))
@@ -416,6 +510,9 @@ class App:
         elif step == "days":
             q["days"] = int(v[1:])
         elif step == "confirm":
+            if missing(q):
+                return await self.show(uid, missing(q), draft={**q, "edit": True})
+            q = final(q)
             self.db.save(uid, query=q)
             return await self.run(uid, fresh=True)
         await self.show(uid, self.after(q, step), draft=q)
