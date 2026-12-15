@@ -65,9 +65,13 @@ def test_owner_answers_reach_the_menu_and_guests_do_not(app):
 
 
 def test_cloud_password_is_read_and_deleted(app):
-    app.admin.step("si_password")
+    class Account:
+        async def sign_in(self, password):
+            raise type("PasswordHashInvalidError", (Exception,), {})
+    app.admin.signin.client, app.admin.signin.locked = Account(), True
     out = write(app, ME, "secret")
-    assert "DeleteMessage" in [type(x).__name__ for x in out] and t("si_over", "uz") in [getattr(x, "text", "") for x in out]
+    assert "DeleteMessage" in [type(x).__name__ for x in out] and t("si_wrong_password", "uz") in [getattr(x, "text", "") for x in out]
+    assert "DeleteMessage" not in [type(x).__name__ for x in write(app, GUEST, "secret")]
 
 
 def test_commands(app):

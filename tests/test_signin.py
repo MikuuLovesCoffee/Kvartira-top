@@ -45,6 +45,9 @@ class Account:
     async def disconnect(self):
         pass
 
+    async def __call__(self, request):
+        return N(hint="dog <name>")
+
     async def send_code_request(self, phone):
         self.sent.append(phone)
         return N(phone_code_hash="h", type=SentCodeTypeApp())
@@ -114,7 +117,13 @@ def test_wrong_code_then_password(app):
     tap(app, "99999")
     assert last(app) == t("si_wrong", "uz")
     tap(app, "12345")
-    assert last(app) == t("si_password", "uz")
+    assert last(app).startswith(t("si_password", "uz")) and "dog &lt;name&gt;" in last(app)
+    press(app, ME, 0, "m:menu")                                                # other buttons do not cancel the question
+    press(app, ME, 0, "m:stats")
+    tap(app, "1")
+    assert last(app).startswith(t("si_password", "uz"))
+    app.admin.signin.began -= signin.KEEP + 60
+    asyncio.run(app.admin.signin.tick())
     assert send(app, "oops") == [1] and last(app) == t("si_wrong_password", "uz")
     assert send(app, SECRET) == [1] and last(app) == t("si_done", "uz", "Reader")
     stored = str([tuple(r) for r in app.db.c.execute("SELECT * FROM meta")]) + "".join(p.read_text() for p in app.dir.iterdir())

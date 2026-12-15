@@ -50,7 +50,7 @@ class Admin:
 
     def waiting(self, m):
         """True when the owner was asked to send something and this message is the answer."""
-        return bool(m.from_user and m.from_user.id == self.owner and self.db.get("admin_step") and not (m.text or "").startswith("/"))
+        return bool(m.from_user and m.from_user.id == self.owner and (self.db.get("admin_step") or self.signin.wants_password) and not (m.text or "").startswith("/"))
 
     async def is_answer(self, m):
         """The same as a message filter. It must be async: aiogram runs a plain function in another thread, where the database cannot be used."""
@@ -126,7 +126,7 @@ class Admin:
         if name == "si_phone":
             self.step()
             return await self.signin.start(m.text or "")
-        if name == "si_password":
+        if name is None and self.signin.wants_password:
             return await self.signin.password(m)
         if name == "cast":
             return await self.cast_preview(m)

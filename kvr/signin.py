@@ -2,6 +2,7 @@
 
 The code is tapped on buttons and never written as a message: Telegram cancels a login code that appears in a chat.
 A typed cloud password is deleted from the chat at once, and neither is stored or logged."""
+import html
 import json
 import logging
 import os
@@ -13,7 +14,8 @@ from .groups import folder
 from .texts import t
 
 log = logging.getLogger("signin")
-KEEP = 900  # an unfinished login is closed after this many seconds
+KEEP = 900            # an unfinished login is closed after this many seconds
+KEEP_PASSWORD = 7200  # longer when only the password is missing: people have to look for it
 
 
 def make_client(path, api_id, api_hash):
@@ -28,13 +30,28 @@ class SignIn:
         self.clear()
 
     def clear(self):
-        self.phone, self.hash, self.length, self.code, self.session, self.began, self.busy = "", "", 5, "", "", 0, False
+        self.phone, self.hash, self.length, self.code, self.session, self.began, self.busy, self.locked = "", "", 5, "", "", 0, False, False
 
     async def say(self, key, *args, rows=()):
         return await self.admin.say(t(key, self.admin.lang(), *args), *rows)
 
     def retry(self):
         return [[self.admin.b("si_again", "si:again"), self.admin.b("ad_cancel", "si:stop")]]
+
+    @property
+    def wants_password(self):
+        """Stays true whatever other buttons the owner taps meanwhile."""
+        return bool(self.client and self.locked)
+
+    async def ask_password(self):
+        hint = ""
+        try:
+            from telethon.tl.functions.account import GetPasswordRequest
+            hint = (await self.client(GetPasswordRequest())).hint or ""
+        except Exception as e:
+            log.info("no password hint: %s", type(e).__name__)
+        hint = t("si_hint", self.admin.lang(), html.escape(hint, quote=False)) if hint else ""
+        await self.admin.say(t("si_password", self.admin.lang()) + hint, [self.admin.b("ad_cancel", "si:stop")])
 
     async def stop(self, keep=False):
         """Close the unfinished login and remove its file."""
@@ -54,8 +71,9 @@ class SignIn:
         if phone and self.admin.owner:
             self.db.put("signin_phone", None)
             await self.start(phone)
-        elif self.client and time.time() - self.began > KEEP:
+        elif self.client and time.time() - self.began > (KEEP_PASSWORD if self.locked else KEEP):
             await self.stop()
+            self.clear()
 
     async def start(self, phone):
         digits = "".join(c for c in phone if c.isdigit())
@@ -93,6 +111,8 @@ class SignIn:
             return await self.start(self.phone) if self.phone else await self.ask()
         if what == "new":
             return await self.ask()
+        if self.wants_password:
+            return await self.ask_password()
         if not self.client or not self.hash:
             return await self.say("si_over")
         if self.busy:
@@ -110,7 +130,7 @@ class SignIn:
 
     def typed(self):
         """Shown as a small pop-up: how many digits are in, not which."""
-        return "● " * len(self.code) + "○ " * (self.length - len(self.code)) if self.client and self.hash else None
+        return "● " * len(self.code) + "○ " * (self.length - len(self.code)) if self.client and self.hash and not self.locked else None
 
     async def ask(self):
         self.admin.step("si_phone")
@@ -122,8 +142,8 @@ class SignIn:
             await self.client.sign_in(self.phone, code, phone_code_hash=self.hash)
         except Exception as e:
             if type(e).__name__ == "SessionPasswordNeededError":
-                self.admin.step("si_password")
-                return await self.say("si_password")
+                self.locked = True
+                return await self.ask_password()
             return await self.failed(e)
         await self.done()
 
@@ -134,13 +154,11 @@ class SignIn:
         except Exception:
             await self.say("si_delete")
         if not self.client:
-            self.admin.step()
             return await self.say("si_over")
         try:
             await self.client.sign_in(password=text)
         except Exception as e:
             return await self.failed(e)
-        self.admin.step()
         await self.done()
 
     async def failed(self, e):
@@ -150,8 +168,8 @@ class SignIn:
             return await self.say("si_wrong", rows=self.pad())
         if name == "PasswordHashInvalidError":
             return await self.say("si_wrong_password")
-        self.admin.step()
         await self.stop()
+        self.locked = False
         if hasattr(e, "seconds"):
             return await self.say("si_wait", max(1, e.seconds // 60))
         known = {"PhoneCodeExpiredError": "si_expired", "PhoneNumberUnoccupiedError": "si_nobody", "PhoneNumberInvalidError": "si_bad_phone", "SendCodeUnavailableError": "si_later"}

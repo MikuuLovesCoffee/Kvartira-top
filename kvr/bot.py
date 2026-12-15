@@ -23,6 +23,7 @@ from .groups import Groups
 from .match import SORTS, fits, join, relaxed, search, sides, unique
 from .normalize import norm
 from .parse import money
+from .steady import POLL, session
 from .texts import t
 
 log = logging.getLogger("bot")
@@ -716,7 +717,7 @@ class App:
         self.admin.resume()
         tasks = [asyncio.create_task(self.background()), asyncio.create_task(self.groups.forever())]
         try:
-            await self.dp.start_polling(self.bot, allowed_updates=["message", "callback_query", "my_chat_member"])
+            await self.dp.start_polling(self.bot, polling_timeout=POLL, allowed_updates=["message", "callback_query", "my_chat_member"])
         finally:
             for task in tasks:
                 task.cancel()
@@ -731,5 +732,5 @@ def run():
     logging.getLogger("telethon").setLevel(logging.WARNING)
     db = DB(os.environ.get("DB_PATH", "kvr.db"))
     log.info("ads: %d, read again after rule change: %s", len(db.ads), reread(db))
-    bot = Bot(os.environ["BOT_TOKEN"], default=DefaultBotProperties(parse_mode="HTML"))
+    bot = Bot(os.environ["BOT_TOKEN"], session=session(), default=DefaultBotProperties(parse_mode="HTML"))
     asyncio.run(App(bot, db, Collector(db)).main())
