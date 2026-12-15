@@ -240,3 +240,40 @@ def test_the_account_can_only_read(tmp_path):
                 await client(request)
         client.session.close()
     asyncio.run(check())
+
+
+def test_failed_start_closes_the_connection_and_a_new_login_is_read_at_once(reader, monkeypatch):
+    closed, rounds = [], []
+
+    class Broken:
+        async def connect(self):
+            raise RuntimeError("no network")
+
+        async def disconnect(self):
+            closed.append(1)
+    monkeypatch.setattr(G, "make_client", lambda *a: Broken())
+    reader.path.write_text(json.dumps({"session": "x", "api_id": 1, "api_hash": "h"}))
+    with pytest.raises(RuntimeError):
+        asyncio.run(reader.g.round())
+    assert closed == [1] and not reader.g.on
+
+    reader.path.unlink()
+    ticks = iter(range(5))
+
+    async def tick():
+        if (n := next(ticks)) == 2:
+            reader.path.write_text("{}")
+        if n == 4:
+            raise asyncio.CancelledError
+
+    async def count():
+        rounds.append(reader.path.exists())
+    reader.g.tick, reader.g.round = tick, count
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(reader.g.forever())
+    assert rounds == [False, True]                     # once at the start, once when the login appeared, then not before EVERY
+
+
+def test_the_library_may_do_what_it_needs_to_connect():
+    assert {"GetStateRequest", "GetDifferenceRequest", "GetUsersRequest", "GetHistoryRequest"} <= G.ALLOWED
+    assert not [n for n in G.ALLOWED if not n.startswith(("Get", "Search", "Resolve"))]

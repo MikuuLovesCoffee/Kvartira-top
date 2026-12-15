@@ -13,7 +13,7 @@ from .collect import BACK_DAYS, EVERY, ingest
 from .parse import parse, split
 
 log = logging.getLogger("groups")
-ALLOWED = {"GetHistoryRequest", "SearchRequest", "ResolveUsernameRequest", "GetUsersRequest", "GetStateRequest"}
+ALLOWED = {"GetHistoryRequest", "SearchRequest", "ResolveUsernameRequest", "GetUsersRequest", "GetStateRequest", "GetDifferenceRequest"}  # the last two: Telethon asks them when it connects
 LOST = ("AuthKeyUnregisteredError", "AuthKeyDuplicatedError", "SessionRevokedError", "SessionExpiredError", "UserDeactivatedError", "UserDeactivatedBanError", "UnauthorizedError")
 WORDS = ("ijara toshkent", "kvartira toshkent", "kvartira ijara", "arenda kvartira", "аренда ташкент", "квартира ташкент", "ижара квартира", "ijara chilonzor", "ijara yunusobod",
          "ijara sergeli", "sherik kerak", "sheriklikka", "qizlarga kvartira", "maklersiz ijara", "bezmakler kvartira", "talabalarga ijara")
@@ -53,6 +53,11 @@ class Groups:
     def on(self):
         return self.client is not None
 
+    @staticmethod
+    def login_stamp():
+        path = os.path.join(folder(), "reader.json")
+        return os.path.getmtime(path) if os.path.exists(path) else None
+
     async def connect(self):
         """True when a logged-in reader is ready. A new login is picked up without a restart."""
         path = os.path.join(folder(), "reader.json")
@@ -66,8 +71,13 @@ class Groups:
         with open(path) as f:
             info = json.load(f)
         client = make_client(os.path.join(folder(), info["session"]), info["api_id"], info["api_hash"])
-        await client.connect()
-        if not await client.is_user_authorized():
+        try:
+            await client.connect()
+            ready = await client.is_user_authorized()
+        except BaseException:
+            await client.disconnect()
+            raise
+        if not ready:
             await client.disconnect()
             await self.lost("not logged in")
             return False
@@ -184,15 +194,15 @@ class Groups:
 
     async def forever(self):
         """Looks for a login every minute, reads the groups every EVERY seconds."""
-        due = 0
+        due, last = 0, None
         while True:
             try:
                 if self.tick:
                     await self.tick()
-                if time.time() >= due or not self.on:
+                stamp = self.login_stamp()
+                if time.time() >= due or stamp != last:  # a new login is read at once
+                    last, due = stamp, time.time() + EVERY
                     await self.round()
-                    due = time.time() + EVERY
             except Exception:
                 log.exception("groups round failed")
-                due = time.time() + EVERY
             await asyncio.sleep(60)
