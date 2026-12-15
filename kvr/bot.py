@@ -19,7 +19,8 @@ from . import cards, places, stats
 from .admin import NAME, Admin
 from .collect import EVERY, Collector, reread
 from .db import DB
-from .match import SORTS, fits, relaxed, search
+from .groups import Groups
+from .match import SORTS, fits, join, relaxed, search, sides, unique
 from .normalize import norm
 from .parse import money
 from .texts import t
@@ -58,8 +59,7 @@ def final(q):
 
 def chosen(q, step):
     """Districts or metro stations marked in the list; they stay marked after going back."""
-    table, w = places.DISTRICTS if step == "district" else places.METRO, q.get("where") or {}
-    return [k for k in (w["keys"] if w.get("mode") == step else q.get("picks", {}).get(step, [])) if k in table]
+    return list(sides(q.get("where"))[step == "metro"] or [])
 
 
 def tap_budget(q, v, cur):
@@ -135,12 +135,14 @@ class App:
         self.busy = defaultdict(asyncio.Lock)
         self.rate = 12_100
         self.admin = Admin(self)
+        self.groups = Groups(db, self.admin.groups_lost)
         self.asked = defaultdict(int)  # advertising requests per person, so nobody floods the owner
         d = self.dp
         private = F.chat.type == "private"
         d.message.register(self.on_start, CommandStart(), private)
         d.message.register(self.on_start, Command("new"), private)
         d.message.register(self.on_find, Command("find"), private)
+        d.message.register(self.on_saved, Command("saved"), private)
         d.message.register(self.on_stop, Command("stop"), private)
         d.message.register(self.on_lang, Command("lang"), private)
         d.message.register(self.on_help, Command("help"), private)
@@ -186,11 +188,12 @@ class App:
             on = q.get("people")
             kb = [[one("1", t("solo", lang), on == 1)]] + rows([one(str(n), str(n) if n < 6 else "6+", on == n) for n in range(2, 7)], 5) + [nav("people" in q)]
         elif step == "place":
-            kb = rows([one(f"m_{m}", on=w.get("mode") == m) for m in ("district", "metro", "uni", "loc", "any")], 2) + [nav(bool(w))]
+            kb = rows([one(f"m_{m}", on=w.get("mode") == m or bool(m in ("district", "metro") and chosen(q, m))) for m in ("district", "metro", "uni", "loc", "any")], 2) + [nav(bool(w))]
             picked = html.escape(cards.place_text(w, lang), quote=False) if w else ""
         elif step in ("district", "metro"):
             table, keys = places.DISTRICTS if step == "district" else places.METRO, chosen(q, step)
             kb = rows([sel(k, places.name(k, lang), k in keys) for k in table], 2 if step == "district" else 3)
+            kb.append([sel("also", t("also_metro" if step == "district" else "also_district", lang), False)])
             kb.append(nav(False) + ([B(text=t("next", lang), callback_data=f"a:{step}:ok")] if keys else []))
         elif step == "uni":
             kb = rows([one(k, places.name(k, lang), w.get("mode") == "uni" and k in w["keys"]) for k in places.UNIS], 2) + [nav(w.get("mode") == "uni")]
@@ -218,7 +221,7 @@ class App:
             change = rows([B(text=f"✏️ {t('f_' + s, lang)}", callback_data=f"e:confirm:{s}") for s in order[:-1]], 2)
             return t("confirm", lang) + "\n\n" + cards.summary(final(q), lang) + "\n\n" + t("confirm_hint", lang), [[B(text=t("go", lang), callback_data="a:confirm:go")], *change, [B(text=t("restart", lang), callback_data="s:new")]]
         name = {"budget": f"q_budget_{budget_mode(q)}" if step == "budget" else ""}.get(step) or f"q_{step}"
-        return head + t(name, lang) + (f"\n\n{t('budget_hint', lang)}" if step == "budget" else "") + (f"\n\n{t('picked', lang)}: <b>{picked}</b>" if picked else ""), kb
+        return head + t(name, lang) + (f"\n\n{t('budget_hint', lang)}" if step == "budget" else f"\n\n{t('both_ok', lang)}" if step == "place" else "") + (f"\n\n{t('picked', lang)}: <b>{picked}</b>" if picked else ""), kb
 
     async def show(self, uid, step=None, new=False, **save):
         if step:
@@ -265,6 +268,22 @@ class App:
     async def on_help(self, m: Message):
         await m.answer(t("help", self.db.user(m.from_user.id)["lang"]))
 
+    async def on_saved(self, m: Message):
+        await self.show_saved(self.db.user(m.from_user.id))
+
+    async def show_saved(self, u, msg=None):
+        kept, lang = self.db.saved(u["id"]), u["lang"]
+        text = cards.saved(kept, self.db.ads, lang) if kept else t("sv_none", lang)
+        while len(text) > 4000:
+            text = text[:text.rindex("\n\n", 0, 4000)]
+        kb = InlineKeyboardMarkup(inline_keyboard=rows([B(text=f"🗑 {n}", callback_data=f"k:del:{r['ad']}") for n, r in enumerate(kept, 1)], 5))
+        if msg:
+            try:
+                return await self.bot.edit_message_text(text, chat_id=u["id"], message_id=msg, reply_markup=kb)
+            except TelegramBadRequest:
+                pass
+        await self.bot.send_message(u["id"], text, reply_markup=kb, link_preview_options=LinkPreviewOptions(is_disabled=True))
+
     async def on_stop(self, m: Message):
         u = self.db.user(m.from_user.id)
         self.db.save(u["id"], alerts=0, news=0)
@@ -299,7 +318,7 @@ class App:
     async def owner_commands(self):
         owner = self.db.get("owner")
         if owner:
-            names = [("new", "Yangi qidiruv"), ("admin", "⚙️ Boshqaruv"), ("stats", "📊 Statistika"), ("users", "👤 Foydalanuvchilar"), ("find", "Oxirgi qidiruv"), ("lang", "Til / Язык"), ("help", "Yordam")]
+            names = [("new", "Yangi qidiruv"), ("admin", "⚙️ Boshqaruv"), ("stats", "📊 Statistika"), ("users", "👤 Foydalanuvchilar"), ("find", "Oxirgi qidiruv"), ("saved", "⭐ Saqlanganlar"), ("lang", "Til / Язык"), ("help", "Yordam")]
             await self.bot.set_my_commands([BotCommand(command=c, description=d) for c, d in names], scope=BotCommandScopeChat(chat_id=owner))
 
     async def on_advertise(self, m: Message):
@@ -386,6 +405,15 @@ class App:
         if what == "r":  # taken / wrong on a card
             self.db.report(uid, int(rest[1]), rest[0])
             return await c.answer(t("thanks", lang))
+        if what == "k":  # saved ads
+            if rest[0] == "add":
+                ad = self.db.ads.get(int(rest[1]))
+                return await c.answer(t("sv_done" if self.db.keep(uid, ad) else "sv_full", lang) if ad else t("sv_miss", lang))
+            await c.answer()
+            if rest[0] == "del":
+                self.db.unsave(uid, int(rest[1]))
+                return await self.show_saved(u, c.message and c.message.message_id)
+            return await self.show_saved(u)
         if what == "m":  # the owner's menu
             await c.answer()
             return await self.admin.button(u, *rest) if self.db.get("owner") == uid else None
@@ -413,7 +441,7 @@ class App:
                 return await self.show(uid, "confirm", new=True, draft=u["query"])
             if rest[0] in ("on", "off"):
                 top = max(self.db.ads, default=0)
-                self.db.save(uid, alerts=int(rest[0] == "on"), alert_from=top)
+                self.db.save(uid, alerts=int(rest[0] == "on"), alert_from=top, drop_from=self.db.last_drop())
                 return await self.bot.send_message(uid, t("alert_is_on" if rest[0] == "on" else "alert_is_off", lang))
             return await self.run(uid) if u["query"] else await self.bot.send_message(uid, t("no_query", lang))
         if what == "o" and u["query"] and rest[0] in SORTS:
@@ -473,18 +501,18 @@ class App:
                     await self.bot.send_message(uid, "📍", reply_markup=kb)
                 return await self.show(uid, v[2:], draft=q, new=v == "m_loc")
         elif step in ("district", "metro"):
-            keys = chosen(q, step)
+            other = "metro" if step == "district" else "district"
+            if v == "also":
+                return await self.show(uid, other, draft=q)
             if v != "ok":
-                keys = [k for k in keys if k != v] if v in keys else keys + [v]
-                q.setdefault("picks", {})[step] = keys
-                if keys:
-                    q["where"] = {"mode": step, "keys": keys}
-                elif (q.get("where") or {}).get("mode") == step:
-                    del q["where"]
+                now = {step: chosen(q, step), other: chosen(q, other)}
+                now[step] = [k for k in now[step] if k != v] if v in now[step] else now[step] + [v]
+                q.pop("where", None)
+                if any(now.values()):
+                    q["where"] = join(now["district"], now["metro"])
                 return await self.show(uid, draft=q)
-            if not keys:
+            if not chosen(q, step):
                 return await self.show(uid, draft=q)
-            q["where"] = {"mode": step, "keys": keys}
         elif step == "uni":
             q["where"] = {"mode": "uni", "keys": [v]}
         elif step == "budget":
@@ -520,14 +548,15 @@ class App:
     # --- results ---------------------------------------------------------------------------------------------------
     async def send_card(self, uid, ad, q, lang, title=None, number=None):
         text = (f"{title}\n" if title else "") + cards.card(ad, q, self.rate, lang, number)
-        kb = [[B(text=t("open", lang), url=ad["link"])], [B(text=t("taken", lang), callback_data=f"r:taken:{ad['id']}"), B(text=t("wrong", lang), callback_data=f"r:wrong:{ad['id']}")]]
+        kb = [[B(text=t("open", lang), url=ad["link"]), B(text=t("save", lang), callback_data=f"k:add:{ad['id']}")], [B(text=t("taken", lang), callback_data=f"r:taken:{ad['id']}"), B(text=t("wrong", lang), callback_data=f"r:wrong:{ad['id']}")]]
         kw = dict(reply_markup=InlineKeyboardMarkup(inline_keyboard=kb), link_preview_options=LinkPreviewOptions(url=ad["link"], prefer_small_media=True, is_disabled=not ad["photo"]))
         try:
             await self.bot.send_message(uid, text, **kw)
         except TelegramRetryAfter as e:
             await asyncio.sleep(e.retry_after + 1)
             await self.bot.send_message(uid, text, **kw)
-        self.db.mark_seen(uid, ad["id"])
+        for i in [ad["id"]] + [i for i, _ in ad.get("twins", [])]:
+            self.db.mark_seen(uid, i)
 
     async def pick(self, found, n):
         """First n ads whose post is still up."""
@@ -573,7 +602,7 @@ class App:
     def tail(self, u, kb):
         lang = u["lang"]
         kb.append([B(text=t("alert_off" if u["alerts"] else "alert_on", lang), callback_data="s:off" if u["alerts"] else "s:on")])
-        kb.append([B(text=t("share_btn", lang), url=self.admin.share_url(lang))])
+        kb.append([B(text=t("sv_title", lang), callback_data="k:list"), B(text=t("share_btn", lang), url=self.admin.share_url(lang))])
         kb.append([B(text=t("edit", lang), callback_data="s:edit"), B(text=t("restart", lang), callback_data="s:new")])
         return InlineKeyboardMarkup(inline_keyboard=kb)
 
@@ -587,22 +616,66 @@ class App:
     async def alerts(self):
         if cards.night():
             return
-        top = max(self.db.ads, default=0)
+        top, last = max(self.db.ads, default=0), self.db.last_drop()
         for uid in self.db.alert_users():
             u = self.db.user(uid)
             seen, q, lang = self.db.seen(uid), u["query"], u["lang"]
-            new = [a for a in list(self.db.ads.values()) if a["id"] > u["alert_from"] and a["id"] not in seen and cards.fresh(a) and fits(a, q, self.rate) is not None]
+            ads, mine = list(self.db.ads.values()), {r["ad"] for r in self.db.saved(uid)}
+            new = [a for a in ads if a["id"] > u["alert_from"] and a["id"] not in seen and cards.fresh(a) and fits(a, q, self.rate) is not None]
+            new = unique(sorted(new, key=lambda a: -a["last_seen"]), [a for a in ads if a["id"] in seen])
+            sent = {i for a in new for i in (a["id"], *(x for x, _ in a["twins"]))}
+            cheaper = [(d, self.db.ads[d["ad"]]) for d in self.db.drops(u["drop_from"]) if d["ad"] in self.db.ads and d["ad"] not in sent | mine]
+            cheaper = [(d, a) for d, a in cheaper if a["price"] == d["price"] and fits(a, q, self.rate) is not None]
             try:
-                for ad in await self.pick(sorted(new, key=lambda a: -a["last_seen"]), 3):
+                for ad in await self.pick(new, 3):
                     await self.send_card(uid, ad, q, lang, t("alert_new", lang))
                     await asyncio.sleep(0.05)
+                for d, ad in cheaper[:5]:
+                    if await self.col.alive(ad):
+                        await self.send_card(uid, ad, q, lang, self.drop_title(d["was"], ad, lang))
+                        await asyncio.sleep(0.05)
                 if len(new) > 3:
                     await self.bot.send_message(uid, t("alert_more", lang, len(new) - 3), reply_markup=InlineKeyboardMarkup(inline_keyboard=[[B(text=t("more", lang), callback_data="s:more")]]))
-                self.db.save(uid, alert_from=top)
+                self.db.save(uid, alert_from=top, drop_from=last)
             except TelegramForbiddenError:  # the user blocked the bot
                 self.db.save(uid, alerts=0)
             except Exception:
                 log.exception("alert failed")
+
+    def drop_title(self, was, ad, lang):
+        return f"<b>{t('alert_drop', lang, cards.amount(was, ad['cur'], lang), cards.amount(ad['price'], ad['cur'], lang))}</b>"
+
+    async def watch_saved(self):
+        """Tell people once when a saved ad is gone, and when it gets cheaper. This does not depend on the alerts button."""
+        if cards.night():
+            return
+        kept = self.db.c.execute("SELECT user, ad FROM saved WHERE state='live'").fetchall()
+        await asyncio.gather(*(self.col.alive(self.db.ads[i]) for i in {r["ad"] for r in kept} if i in self.db.ads))
+        for uid in {r["user"] for r in kept}:
+            u = self.db.user(uid)
+            for r in self.db.saved(uid):
+                if r["state"] == "live":
+                    try:
+                        await self.check_saved(u, r)
+                    except TelegramForbiddenError:
+                        self.db.c.execute("UPDATE saved SET state='old' WHERE user=?", (uid,))
+                        break
+                    except Exception:
+                        log.exception("saved notice failed")
+
+    async def check_saved(self, u, r):
+        uid, lang, info, ad = u["id"], u["lang"], r["info"], self.db.ads.get(r["ad"])
+        if ad:
+            if (ad["price"], ad["cur"]) == (info["price"], info["cur"]):
+                return
+            if ad["price"] and info["price"] and ad["cur"] == info["cur"] and ad["price"] < info["price"]:
+                await self.send_card(uid, ad, u["query"] or {}, lang, "⭐ " + self.drop_title(info["price"], ad, lang))
+            return self.db.keep(uid, ad, r["at"])
+        row = self.db.c.execute("SELECT gone FROM ads WHERE id=?", (r["ad"],)).fetchone()
+        if row:  # deleted or taken; without a row the ad has simply become too old
+            one = cards.saved([{**r, "state": "gone"}], {}, lang).split("\n\n", 1)[1]
+            await self.bot.send_message(uid, t("sv_taken", lang) + "\n\n" + one, link_preview_options=LinkPreviewOptions(is_disabled=True))
+        self.db.c.execute("UPDATE saved SET state=? WHERE user=? AND ad=?", ("gone" if row else "old", uid, r["ad"]))
 
     async def background(self):
         """Refresh the ads every EVERY seconds; the channel has its own, finer rhythm."""
@@ -613,6 +686,7 @@ class App:
                     due = time.time() + EVERY
                     self.rate = await self.col.rate()
                     await self.col.round()
+                    await self.watch_saved()
                     await self.alerts()
                     await self.col.fill()
                     found = await self.col.discover()
@@ -627,7 +701,7 @@ class App:
         await self.col.open()
         self.rate = self.db.get("rate", {"v": 12_100})["v"]
         for code, uz, ru in ((None, 0, 0), ("ru", 1, 1)):
-            names = (("new", "Yangi qidiruv", "Новый поиск"), ("find", "Oxirgi qidiruv", "Повторить поиск"), ("stop", "Xabarlarni o'chirish", "Отключить уведомления"), ("lang", "Til / Язык", "Язык / Til"), *((("reklama", "Reklama berish", "Разместить рекламу"),) if ADVERTISE else ()), ("help", "Yordam", "Помощь"))
+            names = (("new", "Yangi qidiruv", "Новый поиск"), ("find", "Oxirgi qidiruv", "Повторить поиск"), ("saved", "⭐ Saqlanganlar", "⭐ Сохранённые"), ("stop", "Xabarlarni o'chirish", "Отключить уведомления"), ("lang", "Til / Язык", "Язык / Til"), *((("reklama", "Reklama berish", "Разместить рекламу"),) if ADVERTISE else ()), ("help", "Yordam", "Помощь"))
             await self.bot.set_my_commands([BotCommand(command=n[0], description=n[2 if code else 1]) for n in names], language_code=code)
         self.admin.username = (await self.bot.me()).username
         try:
@@ -635,17 +709,20 @@ class App:
         except TelegramBadRequest:
             log.warning("owner menu not set")
         self.admin.resume()
-        task = asyncio.create_task(self.background())
+        tasks = [asyncio.create_task(self.background()), asyncio.create_task(self.groups.forever())]
         try:
             await self.dp.start_polling(self.bot, allowed_updates=["message", "callback_query", "my_chat_member"])
         finally:
-            task.cancel()
+            for task in tasks:
+                task.cancel()
+            await self.groups.close()
             await self.col.http.close()
 
 
 def run():
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     logging.getLogger("aiogram.event").setLevel(logging.WARNING)
+    logging.getLogger("telethon").setLevel(logging.WARNING)
     db = DB(os.environ.get("DB_PATH", "kvr.db"))
     log.info("ads: %d, read again after rule change: %s", len(db.ads), reread(db))
     bot = Bot(os.environ["BOT_TOKEN"], default=DefaultBotProperties(parse_mode="HTML"))

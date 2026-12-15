@@ -104,6 +104,7 @@ def price(t: str, share: bool, daily: bool):
     low, usd_low = (50_000, 8) if daily else (300_000, 40)
     t = PHONE.sub(" ", t)
     t = _NOT_RENT.sub(" ", t)
+    t = re.sub(r"(\d ?/ ?\d{1,2} ?/ ?\d{1,2})[.,](?=\d{3} ?\$)", r"\1 ", t)  # "2/4/4.400$" is a floor and 400 $
     for m in _PRICE_LABEL.finditer(t):
         part = re.split(r"\n\s*\n", t[m.end():m.end() + 70])[0]
         found = money(part, low, usd_low)
@@ -122,6 +123,17 @@ def price(t: str, share: bool, daily: bool):
     if not found:
         return None
     return min(found, key=lambda x: x[0] * (12_000 if x[1] == "USD" else 1)) if share else found[0]
+
+
+DROP = re.compile(r"narh\w* tush\w*([^\n➡→>]{1,40})(?:➡|→|-?>)\W{0,3}([^\n(]{1,40})")
+
+
+def dropped(t: str, daily: bool):
+    """"NARX TUSHDI: 450$ ➡ 400$" -> (new price, old price), else None."""
+    m = DROP.search(t)
+    low = (50_000, 8) if daily else (300_000, 40)
+    old, new = (money(x, *low) for x in m.groups()) if m else ([], [])
+    return (new[0], old[0]) if old and new and old[0][1] == new[0][1] and new[0][0] < old[0][0] else None
 
 
 def rooms(t: str):
@@ -230,7 +242,8 @@ def parse(text: str):
         return None
     daily = bool(DAILY.search(re.sub(r"kunlik(ka|iga)? h?am", " ", t))) and not MONTHLY.search(t)
     share = bool(SHARE.search(t))
-    p = price(t, share, daily)
+    drop = dropped(t, daily)
+    p = drop[0] if drop else price(t, share, daily)
     uzs = p and (p[0] * 12_000 if p[1] == "USD" else p[0])
     if not p and not RENT.search(t) and not OFFER.search(t):
         return None
@@ -260,14 +273,49 @@ def parse(text: str):
         "washer": bool(WASHER.search(t)), "wifi": bool(WIFI.search(t)), "aircon": bool(AIRCON.search(t)), "deposit": bool(DEPOSIT.search(t)),
     }
     w = who(t)
-    return {
+    ad = {
         "kind": kind, "who": sorted(w), "price": p[0] if p else None, "cur": p[1] if p else None, "rooms": rooms(t),
         "need": free_places(t), "districts": districts, "points": points, "flags": flags, "phones": phones(text)[:3],
         "users": [u for u in USER.findall(text) if not u.lower().endswith("bot")][:2], "text": text,
     }
+    if drop:
+        ad["was"] = drop[1][0]
+    return {**ad, "same": same(ad, t)}
 
 
-VERSION = 3  # raise after changing the rules: stored ads are then read again at start
+VERSION = 4  # raise after changing the rules: stored ads are then read again at start
+
+
+_FLOOR = re.compile(r"\b(\d) ?[/*] ?(\d{1,2}) ?[/*] ?(\d{1,2})\b")
+_QUARTER = re.compile(r"\b(\d{1,2}) ?-? ?(?:chi )?(?:kv|mavz|dah[ai])")
+_CONTACT = re.compile(r"https?://\S+|\bt\.me/\S+|@\w+|№ ?\d+|#\w?\d+|\b(?:kod|id) ?:? ?\d+|\btel\w*|\bmakler\w*( ?\d+ ?%?)?")
+
+
+def story(t: str):
+    """The words about the flat itself, without contacts, links and ad numbers."""
+    return _CONTACT.sub(" ", PHONE.sub(" ", t))
+
+
+def same(ad: dict, t: str):
+    """Ads that share one of these keys are most likely the same flat posted by different people."""
+    if not ad["price"]:
+        return []
+    start, text = f"{ad['kind']}|{ad['price']}{ad['cur']}|{ad['rooms']}|", re.sub(r"[\W_]+", "", story(t))
+    out = [start + hashlib.sha1(text[:120].encode()).hexdigest()[:16]] if len(text) >= 40 else []
+    floor, quarter = _FLOOR.search(t), _QUARTER.search(t)
+    if floor and ad["kind"] == "whole" and ad["districts"]:
+        here = "/".join(floor.groups()) + "|" + ",".join(sorted(ad["districts"]))
+        if ad["points"] or quarter:
+            out.append(f"{start}{here}|{','.join(sorted(ad['points']))}|{quarter[1] if quarter else ''}")
+        if len(text) >= 40:
+            out.append(f"{start}{here}|{text[:40]}")
+    return out
+
+
+def alike(a: str, b: str):
+    """0..1: how much of two posts is the same, prices and contacts aside."""
+    a, b = ({w for w in re.findall(r"\w+", re.sub(r"\$ ?\d+|\d+ ?\$|\b\d{3,}\b", " ", story(norm(x)))) if w not in ("mln", "ming", "som", "sum")} for x in (a, b))
+    return len(a & b) / len(a | b) if min(len(a), len(b)) >= 5 else 0
 
 
 def keys(ad: dict):
@@ -276,8 +324,7 @@ def keys(ad: dict):
     code = re.search(r"#s(\d{4,6})\b", t)
     exact = "s" + code[1] if code else hashlib.sha1(re.sub(r"[\W_]+", "", t)[:160].encode()).hexdigest()
     near = None
-    floor = re.search(r"\b(\d) ?[/*] ?(\d{1,2}) ?[/*] ?(\d{1,2})\b", t)
-    quarter = re.search(r"\b(\d{1,2}) ?-? ?(?:chi )?(?:kv|mavz|dah[ai])", t)
+    floor, quarter = _FLOOR.search(t), _QUARTER.search(t)
     if ad["phones"] and ad["price"]:
         near = "|".join([ad["phones"][0], ad["kind"], str(ad["price"]), str(ad["rooms"]), "".join(floor.groups()) if floor else "", quarter[1] if quarter else "", ",".join(sorted(ad["districts"])), ",".join(sorted(ad["points"])), ",".join(ad["who"])])
     return exact, near

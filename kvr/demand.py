@@ -8,6 +8,7 @@ from statistics import median
 
 from . import places
 from .cards import TASHKENT, budget_sum, budget_text, place_text, uzs
+from .match import sides
 from .texts import t
 
 DAY = 86400
@@ -29,8 +30,9 @@ def unit(q):
     return "per_day" if q["kind"] == "daily" else "per_person" if q["budget"]["per"] == "person" else "total"
 
 
-def where(*modes):
-    return lambda q: (q.get("where") or {}).get("keys", []) if (q.get("where") or {}).get("mode") in modes else []
+def uni(q):
+    w = q.get("where") or {}
+    return w["keys"] if w.get("mode") == "uni" else []
 
 
 def report(db, rate, lang, owner, days):
@@ -51,9 +53,9 @@ def report(db, rate, lang, owner, days):
     add(t("f_who", lang), count(rows, lambda q: [q["who"]] if q.get("who") else []), word)
     add(t("f_people", lang), count(rows, lambda q: [q["people"]] if q.get("people") else []), lambda n: t("dm_people", lang, f"{n}+" if n >= 6 else n), by_value=True)
     lines.append("")
-    add(t("m_district", lang), count(rows, where("district")), spot)
-    add(t("m_metro", lang), count(rows, where("metro")), spot)
-    add(t("m_uni", lang), count(rows, where("uni")), spot)
+    add(t("m_district", lang), count(rows, lambda q: sides(q.get("where"))[0] or []), spot)
+    add(t("m_metro", lang), count(rows, lambda q: sides(q.get("where"))[1] or []), spot)
+    add(t("m_uni", lang), count(rows, uni), spot)
     add(t("dm_loc", lang), count(rows, lambda q: [q["where"].get("near") or ""] if (q.get("where") or {}).get("mode") == "loc" else []), lambda k: spot(k) if k else t("dm_unknown", lang))
     anywhere = count(rows, lambda q: ["any"] if (q.get("where") or {}).get("mode", "any") == "any" else [])
     add(t("m_any", lang), anywhere, lambda k: t("dm_chose", lang))

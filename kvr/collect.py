@@ -49,14 +49,9 @@ def ingest(db, link, at, text, photo, chat=""):
             for row in db.c.execute("SELECT id FROM ads WHERE exact=? AND gone=0", ("s" + code[1],)).fetchall():
                 db.gone(row["id"])
         return []
-    new = []
-    for part in split(text):
-        ad = parse(part)
-        if ad:
-            ad_id = db.add_ad(ad, *keys(ad), link, chat, at, photo)
-            if ad_id:
-                new.append(ad_id)
-    return new
+    ads = [ad for ad in map(parse, split(text)) if ad]
+    new = [db.add_ad(ad, *keys(ad), link, chat, at, photo, len(ads) == 1) for ad in ads]
+    return [i for i in new if i]
 
 
 def reread(db):
@@ -68,7 +63,8 @@ def reread(db):
     for ad in list(db.ads.values()):
         parts = [p for p in map(parse, split(ad["text"])) if p]
         if len(parts) == 1:
-            db.update_ad(ad["id"], parts[0])
+            same_price = (ad["price"], ad["cur"]) == (parts[0]["price"], parts[0]["cur"])
+            db.update_ad(ad["id"], {"was": ad["was"], **parts[0]} if ad.get("was") and same_price else parts[0])
             kept += 1
             continue
         db.gone(ad["id"])

@@ -138,7 +138,9 @@ class Admin:
         n = {r["chat"].lower(): r["n"] for r in self.db.c.execute("SELECT chat, count(*) AS n FROM ads WHERE gone=0 GROUP BY lower(chat)")}
         left = self.db.c.execute("SELECT count(*) FROM candidates WHERE checked=0").fetchone()[0]
         out = [t("ad_src_head", lang, len(live), sum(x.lower() in extra for x in live), left), ""]
-        for x in sorted(live, key=lambda x: -n.get(x.lower(), 0)):
+        groups = self.app.groups
+        out.insert(0, t("ad_groups_on", lang, len(groups.names())) if groups.on else t("ad_groups_off", lang))
+        for x in sorted(live + (groups.names() if groups.on else []), key=lambda x: -n.get(x.lower(), 0)):
             line = f"{'🆕 ' if x.lower() in extra else ''}<a href=\"https://t.me/{x}\">{x}</a>: {n.get(x.lower(), 0)}"
             if sum(map(len, out)) + len(line) > 3700:
                 out.append("…")
@@ -154,7 +156,7 @@ class Admin:
         extra, off = self.db.get("sources_extra", []), self.db.get("sources_off", [])
         same = lambda x: x.lower() == name.lower()
         if what == "srcoff":
-            if not any(map(same, self.app.col.sources())):
+            if not any(map(same, self.app.col.sources() + self.app.groups.names())):
                 return await self.say(t("ad_src_unknown", lang), [self.b("back", "src")])
             self.db.put("sources_off", off + [name])
             self.step()
@@ -163,6 +165,13 @@ class Admin:
             readable, fresh, ads = await self.app.col.look(name)
         except Exception:
             readable = False
+        if not readable and self.app.groups.on:  # maybe a group
+            self.db.put("sources_off", [x for x in off if not same(x)])
+            got = await self.app.groups.add(name)
+            if got:
+                self.step()
+                return await self.say(t("ad_src_added", lang, "👥 " + name, *got), [self.b("back", "src")])
+            self.db.put("sources_off", off)
         if not readable:
             return await self.say(t("ad_src_closed", lang), [self.b("back", "src")])
         self.db.put("sources_off", [x for x in off if not same(x)])
@@ -170,6 +179,10 @@ class Admin:
             self.db.put("sources_extra", extra + [name])
         self.step()
         await self.say(t("ad_src_added", lang, name, fresh, ads), [self.b("back", "src")])
+
+    async def groups_lost(self):
+        if self.owner:
+            await self.say(t("ad_groups_lost", self.lang()))
 
     async def found(self, names):
         if self.owner:

@@ -38,10 +38,26 @@ def who_ok(ad, want):
     return want in who
 
 
+def sides(w):
+    """(districts, metro stations) of a request; both can be chosen together."""
+    w = w or {}
+    return {"district": (w.get("keys"), []), "metro": ([], w.get("keys")), "mix": (w.get("districts"), w.get("keys"))}.get(w.get("mode"), ([], []))
+
+
+def join(districts, metro):
+    """The other way round; None when nothing is chosen."""
+    if districts and metro:
+        return {"mode": "mix", "districts": districts, "keys": metro}
+    return {"mode": "district", "keys": districts} if districts else {"mode": "metro", "keys": metro} if metro else None
+
+
 def where(ad, q):
     """None = does not fit, else (rank, km): 0 = that very place, 1 = near it, 2 = only the same district is known."""
     w = q.get("where") or {}
     mode = w.get("mode", "any")
+    if mode == "mix":  # one of the two is enough
+        found = [f for f in (where(ad, {"where": join(w["districts"], [])}), where(ad, {"where": join([], w["keys"])})) if f]
+        return min(found, key=lambda f: f[0]) if found else None
     if mode == "any":
         return 0, None
     if mode == "district":
@@ -114,11 +130,32 @@ def order(ad, key, q, rate, sort):
     return key
 
 
+def unique(ads, shown=()):
+    """One ad per flat, the best of its copies (without a broker, with a contact). The rest go to "twins". Flats already shown are left out."""
+    groups, by = [], {}
+    for ad in shown:
+        by.update(dict.fromkeys(ad.get("same", ()), None))
+    for ad in ads:
+        mine = ad.get("same", ())
+        hit = next((k for k in mine if k in by), None)
+        group = by[hit] if hit else []
+        if not hit:
+            groups.append(group)
+        by.update((k, group) for k in mine if k not in by)
+        if group is not None:
+            group.append(ad)
+    out = []
+    for g in groups:
+        best = min(g, key=lambda a: (not a["flags"]["nobroker"], not (a["phones"] or a["users"])))
+        out.append({**best, "twins": [(a["id"], a["link"]) for a in g if a is not best]})
+    return out
+
+
 def search(ads, q, rate, skip=(), sort="best"):
     now = time.time()
     out = [(key, ad) for ad in ads if ad["id"] not in skip for key in [fits(ad, q, rate, now)] if key is not None]
     out.sort(key=lambda x: order(x[1], x[0], q, rate, sort))
-    return [ad for _, ad in out]
+    return unique([ad for _, ad in out], [ad for ad in ads if ad["id"] in skip])
 
 
 def relaxed(ads, q, rate, skip=()):

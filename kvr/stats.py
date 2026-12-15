@@ -73,7 +73,7 @@ def report(db, rate, lang, owner=0):
         spots = Counter()
         for q, _ in qs:
             w = q.get("where") or {}
-            spots.update(w.get("keys") or ["loc" if w.get("point") else "any"])
+            spots.update(w.get("districts", []) + w.get("keys", []) or ["loc" if w.get("point") else "any"])
         lines.append(f"{t('f_place', lang)}: " + html.escape(top(spots, lambda k: t("m_" + k, lang) if k in ("any", "loc") else places.name(k, lang)), quote=False))
         person = [b["max"] * (rate if b["cur"] == "USD" else 1) for q, _ in qs for b in [q.get("budget")] if b and b["per"] == "person" and q["kind"] != "daily"]
         if person:

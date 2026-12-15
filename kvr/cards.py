@@ -37,6 +37,8 @@ def card(ad, q, rate, lang, number=None):
         line = f"💰 <b>{amount(ad['price'], ad['cur'], lang)}</b>{other} {unit}".rstrip()
         if ad["kind"] == "whole" and (q.get("people") or 1) > 1 and q.get("who") not in ("family", "couple"):
             line += " · " + t("each", lang, uzs(per_person(ad, q, rate), lang))
+        if ad.get("was"):
+            line += "\n📉 " + t("was", lang, amount(ad["was"], ad["cur"], lang))
         lines.append(line)
     else:
         lines.append("💰 " + t("no_price", lang))
@@ -84,6 +86,9 @@ def card(ad, q, rate, lang, number=None):
     contact = ["+998" + p for p in ad["phones"]] + ["@" + u for u in ad["users"]]
     if contact:
         lines.append("📞 " + ", ".join(contact[:3]))
+    if ad.get("twins"):
+        links = ", ".join(f'<a href="{link}">{n}</a>' for n, (_, link) in enumerate(ad["twins"][:5], 1))
+        lines.append(f"🔁 {t('twins', lang, len(ad['twins']))}: {links}")
     body = ad["text"][:700] + ("…" if len(ad["text"]) > 700 else "")
     lines.append(f"<blockquote expandable>{html.escape(body, quote=False)}</blockquote>")
     return "\n".join(lines)
@@ -107,12 +112,27 @@ def post(ad, rate, lang="uz"):
     return "\n".join(lines + ["", " ".join(tags)])
 
 
+def saved(rows, ads, lang):
+    """The list of saved ads. ads = ads that are still up."""
+    out = [f"<b>{t('sv_title', lang)}</b>"]
+    for n, r in enumerate(rows, 1):
+        i, live = r["info"], r["ad"] in ads
+        head = [t("c_" + i["kind"], lang), amount(i["price"], i["cur"], lang) if i["price"] else t("no_price", lang)] + ([t("rooms_n", lang, i["rooms"])] if i["rooms"] else [])
+        spot = ", ".join(dict.fromkeys(places.name(p, lang) for p in (i["districts"] or [])[:1] + (i["points"] or [])[:2]))
+        contact = ["+998" + p for p in i["phones"] or []] + ["@" + u for u in i["users"] or []]
+        text = f"{n}. {' · '.join(head)}\n📍 {html.escape(spot, quote=False)}" + (f" · 📞 {contact[0]}" if contact else "") + f"\n<a href=\"{i['link']}\">{t('sv_open', lang)}</a>"
+        out.append(text if live else f"{text} · {t('sv_gone' if r['state'] == 'gone' else 'sv_old', lang)}")
+    return "\n\n".join(out)
+
+
 def place_text(w, lang):
     mode = (w or {}).get("mode", "any")
     if mode == "any":
         return t("m_any", lang)
     if w.get("point"):
         return "📍 " + t("near", lang, t("my_loc", lang))
+    if mode == "mix":
+        return t("or", lang, place_text({"mode": "district", "keys": w["districts"]}, lang), place_text({"mode": "metro", "keys": w["keys"]}, lang))
     names = ", ".join(places.name(k, lang) for k in w["keys"])
     return names if mode == "district" else t("near", lang, names)
 

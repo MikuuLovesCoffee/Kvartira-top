@@ -10,6 +10,10 @@ Telegram bot [@KvartiraTopAI](https://t.me/KvartiraTopAI): asks a few questions 
 4. `kvr/match.py` compares ads with the client's answers. An ad is dropped only when it clearly does not fit. If the post does not say something, the card tells the client to ask.
 5. `kvr/bot.py` asks the questions, checks that each post is still up, shows the ads (cheapest first; buttons for newest and best match) and sends alerts for new ones.
 
+6. `kvr/groups.py` reads public rental groups. It needs a Telegram account that only reads (`python -m kvr.login` on the server, once). Without it the bot works with channels only.
+
+Extras: alerts when a matching ad gets cheaper, saved ads (`/saved`) with a notice when one is gone, and one card for a flat posted by several agents.
+
 ## Run locally
 
 ```
