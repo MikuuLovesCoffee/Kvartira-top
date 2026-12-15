@@ -100,6 +100,42 @@ def test_full_path_gives_the_right_ad(app):
     assert any("Novza" in x and "900 ming" in x for x in texts) and not any("Chorsu" in x for x in texts)
 
 
+WHOLE = ("a:kind:whole", "a:place:m_any", "a:budget:any", "a:rooms:ok", "a:extras:ok", "a:days:d15", "a:confirm:go")
+
+
+def shown(app, since):
+    return [m.text for m in app.bot.sent[since:] if "💰" in m.text]
+
+
+def test_whole_flat_asks_no_people_and_sorts(app):
+    flow(app, 1, *WHOLE)
+    q = app.db.user(1)["query"]
+    assert "who" not in q and "people" not in q
+    prices = lambda cards_: [next(p for p in ("400", "500", "600") if f"${p}</b>" in x) for x in cards_]
+    assert prices(shown(app, 0)) == ["400", "500", "600"]                    # cheapest first without asking
+    for sort, want in (("new", ["400", "600", "500"]), ("cheap", ["400", "500", "600"])):
+        n = len(app.bot.sent)
+        press(app, 1, 0, f"o:{sort}")
+        assert prices(shown(app, n)) == want and app.db.user(1)["sort"] == sort
+        assert f"o:{sort}" in [b.callback_data for b in app.bot.sent[-1].kb[0] if b.text.startswith("✅")]
+    assert app.db.c.execute("SELECT count(*) FROM searches").fetchone()[0] == 1   # another order is not another search
+
+
+def test_ads_without_a_price_come_last():
+    db = seed(DB(":memory:"))
+    assert ingest(db, "https://t.me/x/9", int(time.time()), "Chilonzor 2 xonali kvartira oilaga ijaraga beriladi, hamma sharoiti bor", True, "x")
+    q = dict(kind="whole", where={"mode": "any"}, days=15)
+    assert [a["price"] for a in search(list(db.ads.values()), q, RATE, sort="cheap")] == [400, 500, 600, None]
+
+
+def test_question_open_during_an_update_still_works(app):
+    flow(app, 1, "a:kind:whole")
+    for step, data in (("who", "a:who:girls"), ("people", "a:people:2"), ("people", "n:people")):
+        app.db.save(1, step=step, draft={"kind": "whole"})
+        press(app, 1, app.db.user(1)["msg"], data)
+        assert app.db.user(1)["step"] in ("place", "kind")
+
+
 def test_random_clients_never_get_stuck(app):
     rnd = random.Random(7)
     for uid in range(100, 220):

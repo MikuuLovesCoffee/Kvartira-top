@@ -125,8 +125,12 @@ def budget_text(b, lang, daily=False):
 
 
 def summary(q, lang):
-    rows = [("f_kind", t(q["kind"], lang)), ("f_who", t(q["who"], lang)), ("f_people", str(q["people"]) + ("+" if q["people"] >= 6 else "")),
-            ("f_place", html.escape(place_text(q.get("where"), lang), quote=False)), ("f_budget", budget_text(q.get("budget"), lang, q["kind"] == "daily"))]
+    rows = [("f_kind", t(q["kind"], lang))]
+    if q.get("who"):
+        rows.append(("f_who", t(q["who"], lang)))
+    if q.get("people"):
+        rows.append(("f_people", str(q["people"]) + ("+" if q["people"] >= 6 else "")))
+    rows += [("f_place", html.escape(place_text(q.get("where"), lang), quote=False)), ("f_budget", budget_text(q.get("budget"), lang, q["kind"] == "daily"))]
     if q["kind"] in ("whole", "either", "daily"):
         rows.append(("f_rooms", ", ".join(f"{r}+" if r == 4 else str(r) for r in sorted(q.get("rooms") or [])) or t("any_rooms", lang)))
     if q.get("extras"):

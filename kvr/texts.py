@@ -48,7 +48,9 @@ T = {
     "per_person": ("kishi boshiga", "с человека"), "total": ("umumiy", "всего"), "per_day": ("kuniga", "в сутки"), "up_to": ("{0} gacha", "до {0}"), "near": ("{0} yaqinida", "рядом: {0}"),
 
     "searching": ("🔎 Qidiryapman va e'lonlar o'chirilmaganini tekshiryapman…", "🔎 Ищу и проверяю, не удалены ли объявления…"),
-    "found": ("Topildi: <b>{0}</b> ta e'lon. Avval eng moslari.", "Найдено объявлений: <b>{0}</b>. Сначала самые подходящие."),
+    "found": ("Topildi: <b>{0}</b> ta e'lon. {1}", "Найдено объявлений: <b>{0}</b>. {1}"),
+    "by_cheap": ("Avval arzonlari.", "Сначала дешёвые."), "by_new": ("Avval yangilari.", "Сначала новые."), "by_best": ("Avval eng moslari.", "Сначала самые подходящие."),
+    "o_cheap": ("💰 Arzon", "💰 Дешёвые"), "o_new": ("🆕 Yangi", "🆕 Новые"), "o_best": ("🎯 Mos", "🎯 Подходящие"),
     "shown": ("Ko'rsatildi. Yana {0} ta bor.", "Показал. Есть ещё {0}."),
     "shown_all": ("Hammasi shu. Yangi e'lon chiqsa, xabar beraymi?", "Это всё. Сообщить, когда появятся новые?"),
     "none": ("Bu shartlarga mos e'lon hozir yo'q.", "Под эти условия сейчас ничего нет."),

@@ -23,6 +23,14 @@ ADS = [
     ("Chilonzor 9, qizlarga sheriklikka kvartira, maklersiz. 1 000 000 som!", dict(kind="share", price=1_000_000), dict(nobroker=True)),
     ("Yunusobod 11 kvartal qizlarga sheriklikka kvartira bor, narxi 100$, kunlik ham bor", dict(kind="share", price=100), {}),
     ("Sheriklikka 1 ta qiz kerak, Olmazor tumani, Beruniy metro, narxi 1 mln 200 ming", dict(kind="share", price=1_200_000, need=1), {}),
+    ("3 комн. · Мирабад · 1 300 у.е. сдаётся квартира, этаж 2/4", dict(kind="whole", price=1300, cur="USD"), {}),
+    ("Yunusobod 4 kvartal 3 xonali kvartira ijaraga\nNarxi: $1 200 / oy", dict(kind="whole", price=1200), {}),
+    ("Chilonzor 19 kvartal 4 xonali kvartira 2 350$ ijaraga", dict(price=2350), {}),
+    ("Yakkasaroy tumani 4 xonali kvartira ijaraga, qizlarga, narxi 150$", dict(kind="share", price=150, rooms=4), {}),
+    ("Bektemir tumani 3 xonali hovli, 1 ta alohida xona ijaraga beriladi, oilaga, narxi 2 000 000 so'm", dict(kind="share", price=2_000_000), {}),
+    ("Сдам комнату в 2 комн квартире, Юнусабад 13, 250$", dict(kind="share", price=250), {}),
+    ("Sergeli tumani 1 xonali kvartira oilaga ijaraga beriladi narxi 200$", dict(kind="whole", price=200, rooms=1), {}),
+    ("Shayxontohur tumani 3 xonali kvartira faqat oilaga ijaraga 220$", dict(kind="whole", price=220), {}),
 ]
 
 NOT_ADS = [

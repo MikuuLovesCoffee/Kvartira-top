@@ -36,7 +36,7 @@ class DB:
         self.c.execute("PRAGMA synchronous=NORMAL")
         self.c.executescript(SCHEMA)
         have = {r["name"] for r in self.c.execute("PRAGMA table_info(users)")}
-        for col, kind in (("name", "TEXT"), ("username", "TEXT"), ("source", "TEXT"), ("news", "INTEGER DEFAULT 1"), ("blocked", "INTEGER DEFAULT 0")):
+        for col, kind in (("name", "TEXT"), ("username", "TEXT"), ("source", "TEXT"), ("news", "INTEGER DEFAULT 1"), ("blocked", "INTEGER DEFAULT 0"), ("sort", "TEXT DEFAULT 'cheap'")):
             if col not in have:
                 self.c.execute(f"ALTER TABLE users ADD COLUMN {col} {kind}")
         self.ads = {}

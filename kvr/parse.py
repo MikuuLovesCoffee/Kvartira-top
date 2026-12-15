@@ -32,6 +32,9 @@ MONTHLY = re.compile(r"[oa]ylik|[oa]yiga|\b[oa]y\b|uzok mud|dolgosr|v mesya")
 HOSTEL = re.compile(r"h[oa]stel|obshe?jit|obshag")
 DORM = re.compile(r"y[oa]t[oa]kh[oa]na")                        # "yotoqxona" is a dormitory, but also just a bedroom
 ONE_ROOM = re.compile(r"\bsp[ao]l\w*|\bzal(ga|da|ni)?\b")  # price of one room, not of the flat
+ROOM_LET = re.compile(                                          # one room of a flat is let, not the flat
+    r"\b(?:1|bir) ?(?:ta)? ?(?:al[oa]hida )?h[oa]na(?:si|sini|sida)? ?(?:ijaraga |arendaga )?beri?l|\b(?:1|bir) ?(?:ta )?h[oa]nasi(?:ga|ni)?\b|\bal[oa]hida h[oa]na (?:ijaraga |arendaga )?beri?l|"
+    r"h[oa]nali (?:kv\w*|uy\w*|h[oa]vli\w*)(?:da|ni|ning) (?:1|bir) ?(?:ta)? ?h[oa]na|sda\w+ (?:\w+ )?k[oa]mnatu\b|arenda (?:\w+ )?k[oa]mnat[iu]\b|k[oa]mnat[au] v (?:\d|kv|dvuh|treh)|uy egasi bilan birga yash")
 SHARE = re.compile(
     r"sherik|podsel|nechi kishi kerak|(kishi|[oa]dam)(si)? ?(b[oa]shi|uchun narh)|har bir|s cheloveka|s kajd|"
     r"\b(ki+z|bola|yigit|ogil|talaba|student|sherik)\w*( b[oa]la\w*| ayol\w*)? ?(uchun )?(\d\S* ?(ta|nafar)? )?(kerak|kere|kk|joy)\b|\d ?(ta|nafar|kishi\w*)? ?joy|joy b[oa]r|k[oa]yk[oa]|kr[oa]vat joy|koyka")
@@ -68,7 +71,7 @@ def money(t: str, low=300_000, usd_low=40):
 
     used = []
     rules = (
-        (r"\$ ?(\d{1,2}[.,]\d{3}|\d{2,4})(?![\d.])|(?<![\d.,])(\d[.,]\d{3}|\d{2,4}) ?(?:-|a)? ?(?:\$|dol|doll|y\.? ?e\b|u\.? ?e\b|usd|sh\.? ?e\b|uye\b|aku?sh)", "USD"),
+        (r"\$ ?(\d{1,2}[.,]\d{3}|[1-5] \d{3}|\d{2,4})(?![\d.])|(?<![\d.,])(\d[.,]\d{3}|(?<![/*])(?<![/*] )[1-5] \d{3}|\d{2,4}) ?(?:-|a)? ?(?:\$|dol|doll|y\.? ?e\b|u\.? ?e\b|usd|sh\.? ?e\b|uye\b|aku?sh)", "USD"),
         (r"(?<![\d.,])(\d{1,2}(?:[.,]\d{1,3})?) ?-? ?(?:ta )?(?:mln|ml\b|mil+i[oa]n|mil+yo?n|mlyn|miln|mln\w*)(?: ?(?:u)? ?(\d{2,3})(?: ?(?:ming|min\b|k\b|000|t\b))?(?! ?(?:ta|kishi|ki+z|\d)))?", "MLN"),
         (r"(?<![\d.,])(\d{2,4}) ?-? ?(?:ming|min\b|mig\b|mng|k\b|tis|tys)", "K"),
         (r"(?<![\d.,])(\d{1,2}[ .,]\d{3}[ .,]?\d{3}|\d{2,3}[ .,]?000|\d{7})(?![\d])", "RAW"),
@@ -168,6 +171,13 @@ def who(t: str):
     return out
 
 
+def one_person(uzs, names, n):
+    """A price too low for a whole flat: "4 rooms, for girls, 150 $" is what each girl pays."""
+    if names and "family" not in names:
+        return uzs < 2_600_000 or uzs < 3_900_000 and (n or 1) >= 3
+    return names != {"family"} and uzs < 2_600_000 and (n or 1) >= 3
+
+
 def split(text: str):
     """One post can hold many flats: cut on lines without letters or digits, numbered keys, or blocks that each have a phone."""
     blocks, cur = [], []
@@ -232,6 +242,8 @@ def parse(text: str):
         kind = "daily"
     elif uzs and (uzs < 1_800_000 or uzs < 4_200_000 and (re.search(r"sherik|podsel", t) or uzs < 3_000_000 and ONE_ROOM.search(t))):
         kind = "share"
+    elif uzs and one_person(uzs, who(t), rooms(t)) or (uzs or 0) < 6_000_000 and ROOM_LET.search(t):
+        kind = "share"
     elif uzs and uzs >= 2_600_000:
         kind = "whole"
     else:
@@ -255,7 +267,7 @@ def parse(text: str):
     }
 
 
-VERSION = 2  # raise after changing the rules: stored ads are then read again at start
+VERSION = 3  # raise after changing the rules: stored ads are then read again at start
 
 
 def keys(ad: dict):

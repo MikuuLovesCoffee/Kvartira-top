@@ -69,7 +69,7 @@ def report(db, rate, lang, owner=0):
         lines.append(f"🔎 {t('s_searches', lang)}: <b>{len(qs)}</b>, {t('s_empty', lang)}: <b>{empty}</b> ({100 * empty // len(qs)}%)")
         top = lambda c, name: ", ".join(f"{name(k)} {n}" for k, n in c.most_common(5))
         lines.append(f"{t('f_kind', lang)}: " + top(Counter(q["kind"] for q, _ in qs), lambda k: t(k, lang)))
-        lines.append(f"{t('f_who', lang)}: " + top(Counter(q["who"] for q, _ in qs), lambda k: t(k, lang)))
+        lines.append(f"{t('f_who', lang)}: " + top(Counter(q["who"] for q, _ in qs if q.get("who")), lambda k: t(k, lang)))
         spots = Counter()
         for q, _ in qs:
             w = q.get("where") or {}

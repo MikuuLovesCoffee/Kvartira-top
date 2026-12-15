@@ -11,6 +11,7 @@ DAY = 86400
 NEAR_KM = 1.6      # metro chosen: a place this close counts as near
 AROUND_KM = 3.0    # university or own location chosen
 STEPS = {"days": 15}
+SORTS = ("cheap", "new", "best")  # the first one is what everybody starts with
 
 
 def usd_to(ad, rate):
@@ -104,10 +105,19 @@ def fits(ad, q, rate, now=None):
     return place[0], unknown, -ad["last_seen"]
 
 
-def search(ads, q, rate, skip=()):
+def order(ad, key, q, rate, sort):
+    if sort == "new":
+        return -ad["last_seen"],
+    if sort == "cheap":  # ads without a price come last
+        price = per_person(ad, q, rate)
+        return price is None, price or 0, key
+    return key
+
+
+def search(ads, q, rate, skip=(), sort="best"):
     now = time.time()
     out = [(key, ad) for ad in ads if ad["id"] not in skip for key in [fits(ad, q, rate, now)] if key is not None]
-    out.sort(key=lambda x: x[0])
+    out.sort(key=lambda x: order(x[1], x[0], q, rate, sort))
     return [ad for _, ad in out]
 
 
@@ -122,7 +132,7 @@ def relaxed(ads, q, rate, skip=()):
         tries.append(("extras", {**q, "extras": []}))
     if q.get("rooms"):
         tries.append(("rooms", {**q, "rooms": []}))
-    if q["kind"] in ("share", "whole"):
+    if q["kind"] in ("share", "whole") and q.get("who"):  # shared flats need to know who is asking
         tries.append(("kind", {**q, "kind": "either"}))
     if (q.get("where") or {}).get("mode", "any") != "any":
         tries.append(("where", {**q, "where": {"mode": "any"}}))

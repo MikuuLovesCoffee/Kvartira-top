@@ -18,7 +18,7 @@ from . import cards, places, stats
 from .admin import NAME, Admin
 from .collect import EVERY, Collector, reread
 from .db import DB
-from .match import fits, relaxed, search
+from .match import SORTS, fits, relaxed, search
 from .normalize import norm
 from .parse import money
 from .texts import t
@@ -34,7 +34,8 @@ BUDGET = {"person": [(700_000, "UZS"), (800_000, "UZS"), (1_000_000, "UZS"), (1_
 
 
 def steps(q):
-    out = ["kind", "who", "people", "place", "budget"]
+    """Almost no post about a whole flat says how many people may live there, so who and how many are asked only for the other kinds."""
+    out = ["kind"] + ([] if q.get("kind") == "whole" else ["who", "people"]) + ["place", "budget"]
     if q.get("kind") in ("whole", "either", "daily"):
         out.append("rooms")
     return out + ["extras", "days", "confirm"]
@@ -134,7 +135,7 @@ class App:
             mode = budget_mode(q)
             kb = rows([one(f"{v}{c}", t("up_to", lang, cards.amount(v, c, lang))) for v, c in BUDGET[mode]], 2)
             kb += [[one("other", t("other_sum", lang)), one("any", t("any_budget", lang))]]
-            if q["kind"] in ("whole", "either") and q["people"] > 1:
+            if q["kind"] in ("whole", "either") and (q.get("people") or 1) > 1:
                 kb.append([one("flip", t("to_person" if mode == "total" else "to_total", lang))])
             kb.append(back)
         elif step == "rooms":
@@ -169,7 +170,7 @@ class App:
 
     def after(self, q, step):
         order = steps(q)
-        return order[order.index(step) + 1]
+        return order[order.index(step) + 1] if step in order else "place"
 
     # --- commands --------------------------------------------------------------------------------------------------
     async def ask_lang(self, uid):
@@ -341,6 +342,12 @@ class App:
                 self.db.save(uid, alerts=int(rest[0] == "on"), alert_from=top)
                 return await self.bot.send_message(uid, t("alert_is_on" if rest[0] == "on" else "alert_is_off", lang))
             return await self.run(uid) if u["query"] else await self.bot.send_message(uid, t("no_query", lang))
+        if what == "o" and u["query"] and rest[0] in SORTS:
+            await c.answer()
+            if not self.busy[uid].locked():
+                self.db.save(uid, sort=rest[0])
+                await self.run(uid, fresh=True, count=False)
+            return
         if what == "x" and u["query"]:
             await c.answer()
             for name, new, _ in relaxed(list(self.db.ads.values()), u["query"], self.rate):
@@ -362,7 +369,7 @@ class App:
         if step == "budget_text":
             return await self.show(u["id"], "budget")
         order = steps(u["draft"])
-        await self.show(u["id"], order[max(0, order.index(step) - 1)])
+        await self.show(u["id"], order[max(0, order.index(step) - 1)] if step in order else "kind")
 
     async def answer(self, u, step, v):
         uid, q = u["id"], u["draft"]
@@ -436,7 +443,8 @@ class App:
                 break
         return out[:n]
 
-    async def run(self, uid, fresh=False):
+    async def run(self, uid, fresh=False, count=True):
+        """count=False: the same search in another order, not a new one for the statistics."""
         if self.busy[uid].locked():
             return
         async with self.busy[uid]:
@@ -445,22 +453,24 @@ class App:
             if fresh:
                 self.db.c.execute("DELETE FROM seen WHERE user=?", (uid,))
                 wait = await self.bot.send_message(uid, t("searching", lang))
-            found = search(list(self.db.ads.values()), q, self.rate, self.db.seen(uid))
+            found = search(list(self.db.ads.values()), q, self.rate, self.db.seen(uid), u["sort"])
             page = await self.pick(found, PAGE)
             if fresh:
                 left = len([a for a in found if a["id"] in self.db.ads])
-                self.db.searched(uid, q, left if page else 0)
-                log.info("search kind=%s who=%s where=%s found=%d", q["kind"], q["who"], (q.get("where") or {}).get("mode"), left)
-                await wait.edit_text(t("found", lang, left) + "\n\n" + t("safety", lang) if page else t("none", lang))
+                if count:
+                    self.db.searched(uid, q, left if page else 0)
+                log.info("search kind=%s who=%s where=%s sort=%s found=%d", q["kind"], q.get("who"), (q.get("where") or {}).get("mode"), u["sort"], left)
+                await wait.edit_text(t("found", lang, left, t("by_" + u["sort"], lang)) + "\n\n" + t("safety", lang) if page else t("none", lang))
             if not page and fresh:
                 return await self.nothing(uid, q, lang)
             for ad in page:
                 await self.send_card(uid, ad, q, lang)
                 await asyncio.sleep(0.05)
-            if fresh:
-                await self.admin.promo_show(uid, q["who"], lang)
+            if fresh and count:
+                await self.admin.promo_show(uid, q.get("who"), lang)
             left = len([a for a in found if a["id"] in self.db.ads]) - len(page)
             kb = [[B(text=t("more", lang), callback_data="s:more")]] if left > 0 else []
+            kb.append([B(text=("✅ " if o == u["sort"] else "") + t("o_" + o, lang), callback_data=f"o:{o}") for o in SORTS])
             await self.bot.send_message(uid, t("shown", lang, left) if left > 0 else t("shown_all", lang), reply_markup=self.tail(u, kb))
 
     def tail(self, u, kb):
