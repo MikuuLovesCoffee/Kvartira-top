@@ -135,7 +135,7 @@ class App:
         self.busy = defaultdict(asyncio.Lock)
         self.rate = 12_100
         self.admin = Admin(self)
-        self.groups = Groups(db, self.admin.groups_lost)
+        self.groups = Groups(db, self.admin.groups_lost, self.admin.signin.tick)
         self.asked = defaultdict(int)  # advertising requests per person, so nobody floods the owner
         d = self.dp
         private = F.chat.type == "private"
@@ -415,8 +415,13 @@ class App:
                 return await self.show_saved(u, c.message and c.message.message_id)
             return await self.show_saved(u)
         if what == "m":  # the owner's menu
+            if self.db.get("owner") != uid:
+                return await c.answer()
+            if rest[0] == "si":  # the answer shows how many digits of the login code are in
+                await self.admin.button(u, *rest)
+                return await c.answer(self.admin.signin.typed())
             await c.answer()
-            return await self.admin.button(u, *rest) if self.db.get("owner") == uid else None
+            return await self.admin.button(u, *rest)
         if what == "p":
             await c.answer()
             return await self.admin.promo_tap(uid, int(rest[0]), lang)
@@ -716,6 +721,7 @@ class App:
             for task in tasks:
                 task.cancel()
             await self.groups.close()
+            await self.admin.signin.stop()
             await self.col.http.close()
 
 

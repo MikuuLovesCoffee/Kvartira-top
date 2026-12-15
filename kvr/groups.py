@@ -41,8 +41,8 @@ def make_client(path, api_id, api_hash):
 
 
 class Groups:
-    def __init__(self, db, tell=None):
-        self.db, self.tell = db, tell
+    def __init__(self, db, tell=None, tick=None):
+        self.db, self.tell, self.tick = db, tell, tick
         self.client, self.opened, self.pause = None, None, 0
 
     def names(self):
@@ -183,9 +183,16 @@ class Groups:
         return new
 
     async def forever(self):
+        """Looks for a login every minute, reads the groups every EVERY seconds."""
+        due = 0
         while True:
             try:
-                await self.round()
+                if self.tick:
+                    await self.tick()
+                if time.time() >= due or not self.on:
+                    await self.round()
+                    due = time.time() + EVERY
             except Exception:
                 log.exception("groups round failed")
-            await asyncio.sleep(EVERY if self.on else 60)
+                due = time.time() + EVERY
+            await asyncio.sleep(60)

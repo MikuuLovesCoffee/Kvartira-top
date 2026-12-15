@@ -11,6 +11,7 @@ from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError, Teleg
 from aiogram.types import InlineKeyboardButton as B, InlineKeyboardMarkup, LinkPreviewOptions
 
 from . import cards, demand
+from .signin import SignIn
 from .texts import t
 
 log = logging.getLogger("admin")
@@ -28,6 +29,7 @@ class Admin:
         self.app, self.db, self.bot = app, app.db, app.bot
         self.username = "KvartiraTopAI"
         self.task = None
+        self.signin = SignIn(self)
 
     # --- helpers ---------------------------------------------------------------------------------------------------
     @property
@@ -71,6 +73,8 @@ class Admin:
         page = {"menu": self.menu, "links": self.links, "cast": self.cast_ask, "promo": self.promos, "channel": self.channel, "del": self.delete_ask, "src": self.sources}.get(what)
         if page:
             return await page()
+        if what == "si":
+            return await self.signin.button(arg)
         if what == "demand":
             days = int(arg or 30)
             return await self.say(demand.report(self.db, self.app.rate, self.lang(), self.owner, days),
@@ -115,6 +119,11 @@ class Admin:
             self.db.put("links", sorted({*self.db.get("links", []), src}))
             self.step()
             return await self.say(t("ad_link_ready", lang, src, self.link(src)), [self.b("ad_links", "links")])
+        if name == "si_phone":
+            self.step()
+            return await self.signin.start(m.text or "")
+        if name == "si_password":
+            return await self.signin.password(m)
         if name == "cast":
             return await self.cast_preview(m)
         if name in ("srcadd", "srcoff"):
@@ -146,7 +155,7 @@ class Admin:
                 out.append("…")
                 break
             out.append(line)
-        await self.say("\n".join(out), [self.b("ad_src_add", "srcadd"), self.b("ad_src_off", "srcoff")], [self.b("back", "menu")])
+        await self.say("\n".join(out), [self.b("ad_src_add", "srcadd"), self.b("ad_src_off", "srcoff")], [self.b("si_button", "si:new"), self.b("back", "menu")])
 
     async def source_change(self, what, text):
         lang = self.lang()
