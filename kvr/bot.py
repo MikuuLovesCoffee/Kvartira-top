@@ -152,7 +152,7 @@ class App:
         d.message.register(self.on_users, Command("users"), private)
         if ADVERTISE:
             d.message.register(self.on_advertise, Command("reklama"), private)
-        d.message.register(self.admin.message, private, self.admin.waiting)
+        d.message.register(self.admin.message, private, self.admin.is_answer)
         d.my_chat_member.register(self.admin.member)
         d.message.outer_middleware(self.count_visit)
         d.callback_query.outer_middleware(self.count_visit)

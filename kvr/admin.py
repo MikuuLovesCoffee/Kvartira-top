@@ -52,6 +52,10 @@ class Admin:
         """True when the owner was asked to send something and this message is the answer."""
         return bool(m.from_user and m.from_user.id == self.owner and self.db.get("admin_step") and not (m.text or "").startswith("/"))
 
+    async def is_answer(self, m):
+        """The same as a message filter. It must be async: aiogram runs a plain function in another thread, where the database cannot be used."""
+        return self.waiting(m)
+
     async def say(self, text, *rows):
         return await self.bot.send_message(self.owner, text, reply_markup=kb(*rows) if rows else None, link_preview_options=LinkPreviewOptions(is_disabled=True))
 
